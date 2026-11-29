@@ -1,0 +1,136 @@
+"use client";
+
+import {
+  BarChart3,
+  BookOpen,
+  Building2,
+  Code2,
+  FileText,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  MessagesSquare,
+  Settings,
+  Shield,
+  Timer,
+  X,
+} from "lucide-react";
+import { motion } from "motion/react";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import { NotificationsBell } from "@/components/layout/notifications";
+import { Alert, Button, Spinner } from "@/components/ui";
+import { useAuth } from "@/lib/auth";
+import { cn } from "@/lib/utils";
+
+const NAV = [
+  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { href: "/questions", label: "Question bank", icon: BookOpen },
+  { href: "/companies", label: "Companies", icon: Building2 },
+  { href: "/assessments", label: "Assessments", icon: Timer },
+  { href: "/coding", label: "Coding", icon: Code2 },
+  { href: "/interviews", label: "Interviews", icon: MessagesSquare },
+  { href: "/resumes", label: "Resumes", icon: FileText },
+  { href: "/analytics", label: "Analytics", icon: BarChart3 },
+  { href: "/settings", label: "Settings", icon: Settings },
+];
+
+export function AppShell({ children }: { children: React.ReactNode }) {
+  const { user, status, logout, refresh } = useAuth();
+  const pathname = usePathname();
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    if (status === "anonymous") router.replace("/login");
+  }, [status, router]);
+
+  if (status === "loading" || status === "anonymous") return <Spinner label="Checking your session" />;
+  if (status === "offline")
+    return (
+      <main id="main" className="mx-auto max-w-lg p-8">
+        <Alert tone="danger" title="Cannot reach the PrepForge server">
+          <p>The backend API is not responding. Start it with uvicorn and try again.</p>
+          <Button className="mt-3" variant="secondary" size="sm" onClick={refresh}>Retry</Button>
+        </Alert>
+      </main>
+    );
+
+  const nav = user?.role === "admin" ? [...NAV, { href: "/admin", label: "Admin", icon: Shield }] : NAV;
+
+  const links = (
+    <ul className="space-y-1">
+      {nav.map(({ href, label, icon: Icon }) => {
+        const active = pathname === href || pathname.startsWith(`${href}/`);
+        return (
+          <li key={href}>
+            <Link
+              href={href}
+              onClick={() => setOpen(false)}
+              aria-current={active ? "page" : undefined}
+              className={cn(
+                "flex items-center gap-3 rounded-md px-3 py-2 text-sm",
+                active ? "bg-primary-soft font-medium text-primary" : "text-muted hover:bg-surface-muted hover:text-foreground",
+              )}
+            >
+              <Icon className="h-4 w-4" aria-hidden />
+              {label}
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
+  );
+
+  return (
+    <div className="min-h-screen lg:flex">
+      <header className="flex items-center justify-between border-b border-border bg-surface px-4 py-3 lg:hidden">
+        <span className="font-semibold">PrepForge AI</span>
+        <Button variant="ghost" size="sm" aria-expanded={open} aria-controls="mobile-nav" onClick={() => setOpen(!open)}>
+          {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+          <span className="sr-only">Menu</span>
+        </Button>
+      </header>
+      {open && (
+        <nav id="mobile-nav" aria-label="Main" className="border-b border-border bg-surface p-3 lg:hidden">
+          {links}
+        </nav>
+      )}
+      <aside className="hidden w-60 shrink-0 flex-col border-r border-border bg-surface p-4 lg:flex">
+        <Link href="/dashboard" className="mb-6 px-3 text-lg font-semibold">PrepForge AI</Link>
+        <nav aria-label="Main" className="flex-1">{links}</nav>
+        <div className="border-t border-border pt-4">
+          <p className="truncate px-3 text-sm font-medium">{user?.full_name}</p>
+          <p className="truncate px-3 text-xs text-muted">{user?.email}</p>
+          <div className="mt-2">
+            <NotificationsBell />
+          </div>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="mt-2 w-full justify-start"
+            onClick={async () => {
+              await logout();
+              router.push("/login");
+            }}
+          >
+            <LogOut className="h-4 w-4" aria-hidden /> Log out
+          </Button>
+        </div>
+      </aside>
+      <main id="main" className="min-w-0 flex-1 px-4 py-6 sm:px-8">
+        {/* Page badalne pe halka fade + upar aana (professional, 250ms) */}
+        <motion.div
+          key={pathname}
+          className="mx-auto max-w-6xl"
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.25, ease: "easeOut" }}
+        >
+          {children}
+        </motion.div>
+      </main>
+    </div>
+  );
+}

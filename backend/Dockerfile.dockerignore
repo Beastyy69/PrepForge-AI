@@ -1,0 +1,15 @@
+# Used by backend/Dockerfile (build context = repository root)
+**/.env
+**/.env.*
+**/.pytest_cache
+**/__pycache__
+**/*.egg-info
+.git
+.venv
+backups
+frontend
+docs
+backend/storage
+backend/tests
+backend/scripts
+ai-service/tests

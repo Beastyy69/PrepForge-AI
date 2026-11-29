@@ -43,8 +43,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
-    if (status === "anonymous") router.replace("/login");
-  }, [status, router]);
+    if (status === "anonymous") router.replace(pathname.startsWith("/admin") ? "/admin/login" : "/login");
+  }, [status, router, pathname]);
 
   if (status === "loading" || status === "anonymous") return <Spinner label="Checking your session" />;
   if (status === "offline")

@@ -8,7 +8,7 @@ export type User = { id: number; email: string; full_name: string; role: "candid
 type AuthState = {
   user: User | null;
   status: "loading" | "authenticated" | "anonymous" | "offline";
-  login: (email: string, password: string) => Promise<void>;
+  login: (email: string, password: string) => Promise<User>;
   register: (fullName: string, email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   refresh: () => Promise<void>;
@@ -41,6 +41,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const res = await api<{ user: User }>("/auth/login", { method: "POST", body: { email, password } });
     setUser(res.user);
     setStatus("authenticated");
+    return res.user;
   };
 
   const register = async (full_name: string, email: string, password: string) => {

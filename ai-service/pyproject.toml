@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "prepforge-ai"
+version = "0.1.0"
+description = "PrepForge AI/ML service: LLM, embeddings, rerank, speech-to-text and AI interviewer logic"
+requires-python = ">=3.12"
+dependencies = [
+    "pydantic==2.14.4",
+    "pydantic-settings==2.16.3",
+    "httpx==0.28.1",
+]
+
+[tool.setuptools.packages.find]
+include = ["prepforge_ai*"]

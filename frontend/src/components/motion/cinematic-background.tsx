@@ -86,7 +86,8 @@ export function CinematicBackground({ className = "", photoFocusX }: { className
 
   return (
     <div aria-hidden className={`pointer-events-none absolute inset-0 -z-20 overflow-hidden bg-[#0d0e10] ${className}`}>
-      <AnimatePresence initial={false}>
+      {/* no initial={false} here: the first scene (NVIDIA) must also run its camera move on page load */}
+      <AnimatePresence>
         <SceneView key={scene.id} scene={scene} still={!!reduce} photoFocusX={photoFocusX} />
       </AnimatePresence>
 

@@ -6,12 +6,21 @@ pydantic==2.14.4
 pydantic-settings==2.16.3
 email-validator==2.4.0
 python-dotenv==1.2.4
-# Database: PostgreSQL driver
+# Database: ORM, migrations, PostgreSQL driver
+SQLAlchemy==2.1.9
+alembic==1.20.1
 psycopg[binary]==3.3.9
 # Auth: password hashing + JWT
 bcrypt==5.0.0
 PyJWT==2.15.1
-# HTTP client (used by FastAPI's TestClient)
+# File uploads (multipart) and PDF text extraction
+python-multipart==0.0.34
+pypdf==7.1.1
+# Vector index client (embedded local mode or Qdrant server)
+qdrant-client==1.20.0
+# HTTP client for NVIDIA / Judge0 / STT
 httpx==0.28.1
+# PrepForge AI/ML package (local folder, installed in editable mode)
+-e ../ai-service
 # Tests
 pytest==9.2.0

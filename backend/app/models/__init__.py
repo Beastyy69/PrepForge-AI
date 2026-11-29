@@ -1,0 +1,50 @@
+# ===== Yeh file kya karti hai =====
+# Saare models ek jagah import - taaki Alembic ko saare tables dikh jaayein.
+
+"""Import every model so Alembic and SQLAlchemy see the full schema."""
+
+from app.models.assessment import AssessmentAttempt, AssessmentTemplate, AttemptItem, AttemptSection
+from app.models.batches import QuestionBatch, QuestionPoolAudit
+from app.models.coding import CodingProblem, CodingSubmission, CodingTestCase
+from app.models.core import Company, Question, User
+from app.models.patterns import (
+    Notification,
+    PatternSource,
+    QuestionAnswerUnlock,
+    QuestionPatternSource,
+    QuestionReport,
+    UserSeenQuestion,
+)
+from app.models.interview import (
+    CameraObservation,
+    InterviewReport,
+    InterviewSession,
+    InterviewTurn,
+    Resume,
+)
+
+__all__ = [
+    "AssessmentAttempt",
+    "AssessmentTemplate",
+    "AttemptItem",
+    "AttemptSection",
+    "CameraObservation",
+    "CodingProblem",
+    "CodingSubmission",
+    "CodingTestCase",
+    "Company",
+    "InterviewReport",
+    "InterviewSession",
+    "InterviewTurn",
+    "Notification",
+    "PatternSource",
+    "Question",
+    "QuestionAnswerUnlock",
+    "QuestionBatch",
+    "QuestionPoolAudit",
+    "QuestionPatternSource",
+    "QuestionReport",
+    "Resume",
+    "User",
+    "UserSeenQuestion",
+]

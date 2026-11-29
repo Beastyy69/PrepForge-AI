@@ -12,15 +12,16 @@ from pathlib import Path
 from urllib.parse import quote_plus
 
 from pydantic import Field
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from prepforge_ai.config import AISettings, use_settings
+from pydantic_settings import SettingsConfigDict
 
 API_DIR = Path(__file__).resolve().parents[2]
 ENV_PATH = API_DIR / ".env"
 
 
 # Har field = ek setting. .env me same naam (CAPITAL letters) se value di ja sakti hai.
-class Settings(BaseSettings):
-    """Application settings with safe development defaults."""
+class Settings(AISettings):
+    """Application settings with safe development defaults (AI settings inherited)."""
 
     app_name: str = "PrepForge AI"
     environment: str = "development"  # development | test | production
@@ -48,6 +49,49 @@ class Settings(BaseSettings):
     rate_limit_auth_per_minute: int = 10
     rate_limit_ai_per_minute: int = 30
 
+    # --- Uploads ---
+    max_resume_bytes: int = 5 * 1024 * 1024
+    max_resume_pages: int = 10
+    max_audio_bytes: int = 10 * 1024 * 1024
+
+    # AI provider settings (LLM, embeddings, rerank, STT, answer search) come from
+    # AISettings in ai-service/prepforge_ai/config.py.
+
+    # --- Vector index (Qdrant) ---
+    # Qdrant = vector search database. Khaali ho to local folder me chalta hai.
+    qdrant_url: str = ""  # empty => embedded local mode at qdrant_path
+    qdrant_api_key: str = ""
+    qdrant_path: str = str(API_DIR / "storage" / "qdrant")
+
+    # --- Code execution ---
+    # wandbox = free public runner (no key) | judge0 = self-hosted or RapidAPI Judge0 (settings below)
+    code_runner: str = "judge0"
+    wandbox_url: str = "https://wandbox.org"
+
+    # --- Judge0 ---
+    # Judge0 = code chalane wali safe sandbox. Khaali ho to coding run band rahega.
+    judge0_url: str = ""  # empty => coding execution is shown as unavailable
+    judge0_auth_token: str = ""
+    # Hosted Judge0 on RapidAPI: key set => JUDGE0_URL defaults to https://<host>
+    judge0_rapidapi_key: str = ""
+    judge0_rapidapi_host: str = "judge0-ce.p.rapidapi.com"
+
+    # --- Question pool batches (migration 0005) ---
+    # Naya batch sirf tab jab active batch ke itne questions users ko mil chuke hon.
+    question_batch_size: int = 675
+    question_batch_threshold: float = Field(default=0.9, gt=0, le=1)
+    question_pool_ai_ratio: float = Field(default=0.7, gt=0, lt=1)  # 70% AI / 30% authentic
+    question_batch_auto_generate: bool = True  # attempt ke baad threshold check -> background next-batch
+    question_batch_generate_ai: bool = True  # next-batch me AI generator se kami poori karo (NVIDIA key chahiye)
+    # Match na mile to bhi one-off naya question kabhi nahi banta (sirf log). True = admin ne explicitly chaha.
+    question_pool_allow_one_off: bool = False
+
+    # --- Practice tests: negative marking per attempt ---
+    # Har naye template/company test attempt pe randomly decide: negative marking hogi ya nahi.
+    practice_random_negative_marking: bool = True
+    practice_negative_marking_chance: float = Field(default=0.5, ge=0, le=1)
+    practice_negative_marks: float = Field(default=0.25, gt=0, le=10)  # jab template ka apna value 0 ho
+
     model_config = SettingsConfigDict(env_file=ENV_PATH, env_file_encoding="utf-8", extra="ignore")
 
     # Database ka connection URL banata hai (password ko safe tareeke se encode karke).
@@ -72,3 +116,5 @@ def get_settings() -> Settings:
 
 
 settings = get_settings()
+# AI package (prepforge_ai) bhi yahi settings object padhega.
+use_settings(settings)

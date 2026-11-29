@@ -12,7 +12,8 @@
   commit() keeps its work (for the rest of the test), and work a request did NOT commit is
   rolled back when the request ends - the same as production, where an unfinished
   transaction is rolled back when the connection goes back to the pool.
-- The users table must already exist in the test database (migrations come in a later step).
+- Migrations (Alembic) and the seed script still use SQLAlchemy; the API code does not.
+- External providers are forced to mock / unavailable.
 """
 
 import os
@@ -30,28 +31,55 @@ os.environ.update(
     {
         "DATABASE_NAME": TEST_DB,
         "ENVIRONMENT": "test",
+        "LLM_PROVIDER": "mock",
+        "EMBEDDING_PROVIDER": "mock",
+        "RERANK_PROVIDER": "mock",
+        "QDRANT_URL": "",
+        "QDRANT_PATH": ":memory:",
+        "STT_PROVIDER": "none",
+        "JUDGE0_URL": "",
+        "JUDGE0_RAPIDAPI_KEY": "",
+        "CODE_RUNNER": "judge0",  # never call the public Wandbox service from tests
+        "NVIDIA_API_KEY": "",
         "LOG_LEVEL": "WARNING",
+        "QUESTION_BATCH_AUTO_GENERATE": "false",  # no background batch threads during tests
     }
 )
 
 import pytest  # noqa: E402
+from alembic import command  # noqa: E402
+from alembic.config import Config  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
+from qdrant_client import QdrantClient  # noqa: E402
+from sqlalchemy.orm import Session  # noqa: E402  (seed script only)
 
 from app.core.config import settings  # noqa: E402
 from app.core.rate_limit import limiter  # noqa: E402
 from app.db import connection as pg  # noqa: E402
+from app.db.session import engine  # noqa: E402  (seed script only)
 from app.main import app  # noqa: E402
+from prepforge_ai.providers.embeddings import MockHashEmbedder  # noqa: E402
+from prepforge_ai.providers.rerank import LexicalReranker  # noqa: E402
+from app.seed.seed import seed_all  # noqa: E402
+from app.services.search.retrieval import Retriever, set_retriever  # noqa: E402
 
-assert settings.database_name == TEST_DB
+assert settings.database_name == TEST_DB and engine.url.database == TEST_DB
 
 
-# Ek baar: check karo ki sahi (test) database hai aur users table maujood hai.
+# Ek baar: migrations + seed data + search index.
 @pytest.fixture(scope="session", autouse=True)
 def prepared_database():
+    cfg = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
+    command.upgrade(cfg, "head")
+    with Session(engine) as s:
+        seed_all(s)  # idempotent; committed once into the TEST database only
+    retriever = Retriever(QdrantClient(location=":memory:"), MockHashEmbedder(), LexicalReranker())
     with pg.open_database() as d:
         assert d.fetch_value("SELECT current_database()") == TEST_DB
-        assert d.fetch_value("SELECT to_regclass('public.users')") is not None, "users table missing"
+        retriever.reindex_all(d)
+    set_retriever(retriever)
     yield
+    set_retriever(None)
     pg.pool.close_all()
 
 

@@ -67,6 +67,8 @@ def test_login_rate_limited(client):
 
 
 def test_account_deletion_removes_data(client, candidate):
+    tid = client.get("/assessments/templates", headers=candidate).json()[0]["id"]
+    assert client.post("/assessments/attempts", json={"template_id": tid}, headers=candidate).status_code == 201
     r = client.delete("/auth/me", headers=candidate)
     assert r.status_code == 200
     assert client.get("/auth/me", headers=candidate).status_code == 401

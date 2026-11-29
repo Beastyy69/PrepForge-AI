@@ -9,21 +9,15 @@ import logging
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from prepforge_ai.errors import ServiceError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 logger = logging.getLogger("prepforge.errors")
 
 
 # Apni custom error. Code me raise AppError(404, ...) karo, user ko saaf JSON milega.
-class AppError(Exception):
+class AppError(ServiceError):
     """Raise this from services; it becomes a clean JSON error."""
-
-    def __init__(self, status_code: int, code: str, message: str, details=None):
-        super().__init__(message)
-        self.status_code = status_code
-        self.code = code
-        self.message = message
-        self.details = details
 
 
 # Shortcut: "... not found" wali 404 error.
@@ -52,9 +46,9 @@ _HTTP_CODES = {
 
 # App ko batate hain ki kis type ki error ko kaise JSON me badalna hai.
 def register_error_handlers(app: FastAPI) -> None:
-    # AppError yahan handle hoti hai.
-    @app.exception_handler(AppError)
-    async def _app_error(_: Request, exc: AppError):
+    # AppError aur AI service ki ServiceError dono yahan handle hoti hain.
+    @app.exception_handler(ServiceError)
+    async def _app_error(_: Request, exc: ServiceError):
         return JSONResponse(status_code=exc.status_code, content=_body(exc.code, exc.message, exc.details))
 
     @app.exception_handler(StarletteHTTPException)

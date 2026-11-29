@@ -107,6 +107,18 @@ def list_questions(
         "limit": page_size,
         "offset": (page - 1) * page_size,
     }
+    if user.role != "admin":
+        # Candidates: a personal, scrambled set of at most BANK_SIZE questions (authentic + AI mixed).
+        ids = pool.bank_selection(
+            db.fetch_all(f"SELECT q.id, q.source_type FROM questions AS q WHERE {LIST_WHERE}", params), user.id,
+        )
+        page_ids = ids[params["offset"]: params["offset"] + page_size]
+        rows = fetch_questions(db, f"SELECT {QUESTION_COLUMNS} FROM questions AS q WHERE q.id = ANY(%(ids)s)",
+                               {"ids": page_ids}) if page_ids else []
+        rank = {qid: i for i, qid in enumerate(page_ids)}
+        rows.sort(key=lambda r: rank[r.id])
+        return Page(items=[_for_user(r, user) for r in rows], total=len(ids), page=page, page_size=page_size)
+
     total = db.fetch_value(f"SELECT count(*) FROM questions AS q WHERE {LIST_WHERE}", params)  # for pagination
     rows = fetch_questions(
         db,

@@ -5,7 +5,7 @@
 
 from app.models.assessment import AssessmentAttempt, AssessmentTemplate, AttemptItem, AttemptSection
 from app.models.batches import QuestionBatch, QuestionPoolAudit
-from app.models.coding import CodingProblem, CodingSubmission, CodingTestCase
+from app.models.coding import CodingProblem, CodingSetItem, CodingSubmission, CodingTestCase
 from app.models.core import Company, Question, User
 from app.models.patterns import (
     Notification,
@@ -31,6 +31,7 @@ __all__ = [
     "CameraObservation",
     "CodingProblem",
     "CodingSubmission",
+    "CodingSetItem",
     "CodingTestCase",
     "Company",
     "InterviewReport",

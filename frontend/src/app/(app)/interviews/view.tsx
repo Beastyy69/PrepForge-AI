@@ -23,6 +23,26 @@ const TYPES = [
   ["combined", "Combined"],
 ];
 
+const ROLES = [
+  "Software Engineer",
+  "Software Development Engineer (SDE)",
+  "Frontend Developer",
+  "Backend Developer",
+  "Full Stack Developer",
+  "Data Analyst",
+  "Data Scientist",
+  "Machine Learning Engineer",
+  "DevOps / Cloud Engineer",
+  "QA / Test Engineer",
+  "Cybersecurity Analyst",
+  "Business Analyst",
+  "Product Manager",
+  "Graduate Engineer Trainee",
+  "System Engineer",
+  "Associate Consultant",
+];
+const OTHER_ROLE = "__other__";
+
 export default function InterviewsPage() {
   const router = useRouter();
   const companies = useApi(() => api<Company[]>("/companies"));
@@ -40,6 +60,7 @@ export default function InterviewsPage() {
     camera_consent: false,
     microphone_consent: false,
   });
+  const [roleChoice, setRoleChoice] = useState(ROLES[0]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -95,7 +116,29 @@ export default function InterviewsPage() {
               </Select>
             </Field>
             <Field label="Target role" htmlFor="role">
-              <Input id="role" maxLength={120} value={form.role_title} onChange={(e) => setForm({ ...form, role_title: e.target.value })} />
+              <Select
+                id="role"
+                value={roleChoice}
+                onChange={(e) => {
+                  setRoleChoice(e.target.value);
+                  setForm({ ...form, role_title: e.target.value === OTHER_ROLE ? "" : e.target.value });
+                }}
+              >
+                {ROLES.map((r) => (
+                  <option key={r} value={r}>{r}</option>
+                ))}
+                <option value={OTHER_ROLE}>Other (type your own)</option>
+              </Select>
+              {roleChoice === OTHER_ROLE && (
+                <Input
+                  aria-label="Custom target role"
+                  className="mt-2"
+                  maxLength={120}
+                  placeholder="e.g. Embedded Systems Engineer"
+                  value={form.role_title}
+                  onChange={(e) => setForm({ ...form, role_title: e.target.value })}
+                />
+              )}
             </Field>
             <Field label="Main questions" htmlFor="maxq">
               <Input id="maxq" type="number" min={1} max={15} value={form.max_questions} onChange={(e) => setForm({ ...form, max_questions: Number(e.target.value) })} />

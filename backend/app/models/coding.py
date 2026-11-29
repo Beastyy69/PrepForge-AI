@@ -35,6 +35,10 @@ class CodingProblem(Base):
     time_limit_seconds: Mapped[float] = mapped_column(default=2.0)
     memory_limit_kb: Mapped[int] = mapped_column(Integer, default=128000)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # Generated problems belong to one user (NULL = shared curated problem). Their tests are rebuilt from
+    # `generator` ({family, seed, version}) instead of being stored in coding_test_cases.
+    owner_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    generator: Mapped[dict | None] = mapped_column(JSONB)
 
     test_cases: Mapped[list["CodingTestCase"]] = relationship(
         order_by="CodingTestCase.position", cascade="all, delete-orphan"
@@ -68,4 +72,15 @@ class CodingSubmission(Base):
     total: Mapped[int] = mapped_column(Integer, default=0)
     # Candidate-safe results only (hidden cases reduced to pass/fail).
     results: Mapped[list] = mapped_column(JSONB, default=list)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+# User ke coding set N me kaunsi problem kis position pe hai (har set = 50 generated problems).
+class CodingSetItem(Base):
+    __tablename__ = "coding_set_items"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    set_number: Mapped[int] = mapped_column(Integer, primary_key=True)
+    position: Mapped[int] = mapped_column(Integer, primary_key=True)
+    problem_id: Mapped[int] = mapped_column(ForeignKey("coding_problems.id", ondelete="CASCADE"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

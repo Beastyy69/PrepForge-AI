@@ -10,7 +10,9 @@ Hidden test inputs/expected outputs are never returned to candidates.
 import re
 from typing import Literal
 
-from fastapi import APIRouter, Depends
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 
 from app.api.deps import CurrentUser, ai_rate_limit
@@ -21,6 +23,8 @@ from app.db.records import Record
 from app.providers import judge0
 from prepforge_ai.providers import nvidia
 from app.providers.judge0 import normalise_output
+from app.services.coding import problem_sets
+from app.services.coding.generator import build_tests
 from prepforge_ai.interview.interview_ai import DISCLAIMER, get_interviewer
 
 router = APIRouter(prefix="/coding", tags=["coding"])
@@ -36,16 +40,24 @@ class CodeIn(BaseModel):
 
 PROBLEM_COLUMNS = """
     id, slug, title, statement, input_format, output_format, constraints, difficulty, topic, company_id,
-    source_type, starter_code, time_limit_seconds, memory_limit_kb, created_at
+    source_type, starter_code, time_limit_seconds, memory_limit_kb, created_at, owner_user_id, generator
 """
 
 
 # Slug se problem lao (test cases ke saath), nahi mili to 404.
-def _problem(db, slug: str) -> Record:
+# Generated problem sirf uske owner (aur admin) ko dikhti hai; uske tests generator se dobara bante hain.
+def _problem(db, slug: str, user) -> Record:
     row = db.fetch_one(f"SELECT {PROBLEM_COLUMNS} FROM coding_problems WHERE slug = %(slug)s", {"slug": slug})
-    if row is None:
+    if row is None or (row["owner_user_id"] is not None and row["owner_user_id"] != user.id and user.role != "admin"):
         raise not_found("Problem")
     p = Record(row)
+    if p.generator:
+        p.test_cases = [
+            Record({"id": None, "problem_id": p.id, "position": i, "input_data": inp, "expected_output": out,
+                    "is_hidden": hidden})
+            for i, (inp, out, hidden) in enumerate(build_tests(p.generator["family"], p.generator["seed"]))
+        ]
+        return p
     # The problem's test cases in their fixed order (hidden ones too; each route decides what to show).
     p.test_cases = [Record(r) for r in db.fetch_all(
         """
@@ -85,14 +97,19 @@ def status():
     }
 
 
-# Saari problems + kaunsi user ne solve ki.
+# User ka current set (50 generated problems) + curated "classic" problems + kaunsi solve/attempt ki.
 @router.get("/problems")
-def list_problems(db: DB, user: CurrentUser):
-    problems = [Record(r) for r in db.fetch_all(f"SELECT {PROBLEM_COLUMNS} FROM coding_problems ORDER BY id")]
+def list_problems(db: DB, user: CurrentUser, set_number: Annotated[int | None, Query(ge=1, alias="set")] = None):
+    current = problem_sets.ensure_current_set(db, user.id)
+    shown_set = min(set_number or current, current)
     companies = {r["id"]: r for r in db.fetch_all("SELECT id, slug, name FROM companies")}
     # Problems this user has tried (any run/submit) - shown as "Attempted" like LeetCode.
     attempted = {r["problem_id"] for r in db.fetch_all(
         "SELECT DISTINCT problem_id FROM coding_submissions WHERE user_id = %(user_id)s", {"user_id": user.id},
+    )}
+    submitted = {r["problem_id"] for r in db.fetch_all(
+        "SELECT DISTINCT problem_id FROM coding_submissions WHERE user_id = %(user_id)s AND kind = 'submit'",
+        {"user_id": user.id},
     )}
     # Problems this user has at least one accepted submission for.
     solved = {r["problem_id"] for r in db.fetch_all(
@@ -102,8 +119,9 @@ def list_problems(db: DB, user: CurrentUser):
         """,
         {"user_id": user.id},
     )}
-    return [
-        {
+
+    def row(p: Record) -> dict:
+        return {
             "slug": p.slug,
             "title": p.title,
             "difficulty": p.difficulty,
@@ -111,17 +129,40 @@ def list_problems(db: DB, user: CurrentUser):
             "source_type": p.source_type,
             "solved": p.id in solved,
             "attempted": p.id in attempted,
+            "submitted": p.id in submitted,
             "company": ({"slug": companies[p.company_id]["slug"], "name": companies[p.company_id]["name"]}
                         if p.company_id in companies else None),
         }
-        for p in problems
-    ]
+
+    in_set = [Record(r) for r in db.fetch_all(
+        """
+        SELECT p.id, p.slug, p.title, p.difficulty, p.topic, p.source_type, p.company_id
+        FROM coding_set_items AS i JOIN coding_problems AS p ON p.id = i.problem_id
+        WHERE i.user_id = %(u)s AND i.set_number = %(n)s
+        ORDER BY i.position
+        """,
+        {"u": user.id, "n": shown_set},
+    )]
+    classics = [Record(r) for r in db.fetch_all(
+        """
+        SELECT id, slug, title, difficulty, topic, source_type, company_id
+        FROM coding_problems WHERE owner_user_id IS NULL ORDER BY id
+        """
+    )]
+    return {
+        "set_number": shown_set,
+        "current_set": current,
+        "set_size": problem_sets.SET_SIZE,
+        "submitted_in_current_set": problem_sets.submitted_in_set(db, user.id, current),
+        "problems": [row(p) for p in in_set],
+        "classics": [row(p) for p in classics],
+    }
 
 
 # Problem detail - sirf visible tests, hidden tests ka sirf count.
 @router.get("/problems/{slug}")
-def get_problem(slug: str, db: DB, _: CurrentUser):
-    p = _problem(db, slug)
+def get_problem(slug: str, db: DB, user: CurrentUser):
+    p = _problem(db, slug, user)
     return {
         "slug": p.slug,
         "title": p.title,
@@ -140,6 +181,7 @@ def get_problem(slug: str, db: DB, _: CurrentUser):
             {"input": t.input_data, "expected_output": t.expected_output} for t in p.test_cases if not t.is_hidden
         ],
         "hidden_test_count": sum(1 for t in p.test_cases if t.is_hidden),
+        "generated": bool(p.generator),
     }
 
 
@@ -192,7 +234,7 @@ def _execute(p: Record, body: CodeIn, include_hidden: bool) -> tuple[str, int, i
 @router.post("/problems/{slug}/run")
 def run_code(slug: str, body: CodeIn, db: DB, user: CurrentUser):
     """Runs sample tests (or custom input). Not counted as a submission attempt for scoring."""
-    p = _problem(db, slug)
+    p = _problem(db, slug, user)
     if body.custom_input is not None:
         r = judge0.run(body.language, body.source_code, body.custom_input, p.time_limit_seconds, p.memory_limit_kb)
         return {"status": r["status"], "custom": True, **{k: r[k] for k in ("stdout", "stderr", "compile_output", "time", "memory")}}
@@ -205,7 +247,7 @@ def run_code(slug: str, body: CodeIn, db: DB, user: CurrentUser):
 # Saare tests (hidden bhi) pe chalao. Hidden ka sirf pass/fail dikhega.
 @router.post("/problems/{slug}/submit")
 def submit_code(slug: str, body: CodeIn, db: DB, user: CurrentUser):
-    p = _problem(db, slug)
+    p = _problem(db, slug, user)
     status, passed, total, results = _execute(p, body, include_hidden=True)
     submission_id = _save_submission(db, user.id, p, body, "submit", status, passed, total, results)
     db.commit()
@@ -215,7 +257,7 @@ def submit_code(slug: str, body: CodeIn, db: DB, user: CurrentUser):
 # User ki purani submissions.
 @router.get("/problems/{slug}/submissions")
 def submissions(slug: str, db: DB, user: CurrentUser):
-    p = _problem(db, slug)
+    p = _problem(db, slug, user)
     rows = [Record(r) for r in db.fetch_all(
         """
         SELECT id, kind, language, status, passed, total, created_at, source_code
@@ -268,9 +310,9 @@ def _estimate_complexity(code: str, language: str) -> dict:
 
 # Hint + complexity. NVIDIA on ho to AI hint, warna simple rule wala hint.
 @router.post("/problems/{slug}/feedback", dependencies=[Depends(ai_rate_limit)])
-def code_feedback(slug: str, body: CodeIn, db: DB, _: CurrentUser):
+def code_feedback(slug: str, body: CodeIn, db: DB, user: CurrentUser):
     """Hint + complexity feedback. Never reveals hidden tests."""
-    p = _problem(db, slug)
+    p = _problem(db, slug, user)
     complexity = _estimate_complexity(body.source_code, body.language)
     interviewer = get_interviewer()
     hint, generated_by = None, "rule-based"

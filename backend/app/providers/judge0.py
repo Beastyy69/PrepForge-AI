@@ -134,6 +134,9 @@ def run(language: str, source: str, stdin: str, time_limit: float, memory_limit_
     }
 
 
+WANDBOX_CHUNK = 26  # tests per Wandbox request
+
+
 # Kai test inputs ek saath chalao. Wandbox: sab ek hi request me (batch harness).
 # Judge0: 3-3 tests parallel; stop=True pe pehle fail (error ya galat output, `expected` se) wale batch ke baad ruk jao.
 # Result list me None = woh test chala hi nahi.
@@ -142,7 +145,16 @@ def run_many(language: str, source: str, inputs: list[str], time_limit: float, m
     if _use_wandbox():
         from app.providers import wandbox
 
-        return wandbox.run_batch(language, source, inputs, time_limit, stop)
+        if len(inputs) <= WANDBOX_CHUNK:
+            return wandbox.run_batch(language, source, inputs, time_limit, stop)
+        # 100+ tests: one request each would hit Wandbox's own run-time cap (Java starts a JVM per test),
+        # so send chunks in parallel. _execute still stops reporting at the first failing test.
+        from concurrent.futures import ThreadPoolExecutor
+
+        chunks = [inputs[i:i + WANDBOX_CHUNK] for i in range(0, len(inputs), WANDBOX_CHUNK)]
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            parts = list(pool.map(lambda c: wandbox.run_batch(language, source, c, time_limit, stop), chunks))
+        return [r for part in parts for r in part]
 
     from concurrent.futures import ThreadPoolExecutor
 

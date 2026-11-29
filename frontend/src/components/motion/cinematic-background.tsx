@@ -2,8 +2,8 @@
 
 // Landing/auth background: a slow, cinematic "loading screen" sequence (original design; GTA V only as mood reference).
 // One SCENES array is the single source of truth: logo/photo, accent, caption, duration, camera move and backdrop all
-// change together. Logos are shown BIG and CENTERED; Amazon and NVIDIA use a centered photo "art panel".
-// NVIDIA is the long hero scene (13 s).
+// change together. Logos are shown BIG and CENTERED; Amazon uses a centered photo "art panel".
+// The NVIDIA logo opens the sequence as the longer hero scene (8 s); the other companies follow.
 //
 // Assets (see public/brand-logos/ATTRIBUTION.md):
 //   public/brand-logos/dark/{tcs,nvidia,google,accenture,amazon,infosys,microsoft,cognizant,deloitte,wipro,capgemini,
@@ -16,7 +16,7 @@ import { AnimatePresence, motion, useReducedMotion, type TargetAndTransition } f
 import Image from "next/image";
 import { useEffect, useState } from "react";
 
-type Backdrop = "streaks" | "arcs" | "grid" | "gpu";
+type Backdrop = "streaks" | "arcs" | "gpu";
 type Move = { from: TargetAndTransition; to: TargetAndTransition };
 type Asset = { src: string; w: number; h: number; shiftX?: string }; // shiftX: nudge a photo so its subject sits in the gap between hero text and card
 
@@ -40,26 +40,26 @@ const PAN_LEFT: Move = { from: { scale: 1.02, x: "3%" }, to: { scale: 1.02, x: "
 const logo = (id: string, w: number, h: number): Asset => ({ src: `/brand-logos/dark/${id}.png`, w, h });
 
 export const SCENES: Scene[] = [
-  { id: "tcs", name: "TCS", logo: logo("tcs", 890, 274), caption: "TCS NQT-style practice", accent: "hsl(213 32% 48%)", seconds: 4.8, move: ZOOM_IN, backdrop: "streaks" },
   {
-    id: "nvidia", name: "NVIDIA", logo: logo("nvidia", 951, 176), photo: { src: "/people/nvidia-keynote.webp", w: 735, h: 490, shiftX: "-9%" },
-    caption: "AI features powered through NVIDIA services", accent: "hsl(84 30% 42%)", seconds: 13,
+    id: "nvidia", name: "NVIDIA", logo: logo("nvidia", 951, 176),
+    caption: "AI features powered through NVIDIA services", accent: "hsl(84 30% 42%)", seconds: 8,
     move: { from: { scale: 1.1, x: "1.5%" }, to: { scale: 1.0, x: "-1.5%" } }, backdrop: "gpu",
   },
+  { id: "tcs", name: "TCS", logo: logo("tcs", 890, 274), caption: "TCS NQT-style practice", accent: "hsl(213 32% 48%)", seconds: 4.8, move: ZOOM_IN, backdrop: "streaks" },
   { id: "google", name: "Google", logo: logo("google", 952, 314), caption: "Google online-assessment-style practice", accent: "hsl(210 28% 50%)", seconds: 4.6, move: PAN_RIGHT, backdrop: "arcs" },
   { id: "accenture", name: "Accenture", logo: logo("accenture", 946, 250), caption: "Accenture-style cognitive & technical practice", accent: "hsl(276 22% 46%)", seconds: 4.6, move: ZOOM_OUT, backdrop: "streaks" },
   {
     id: "amazon", name: "Amazon", logo: logo("amazon", 960, 290), photo: { src: "/people/amazon-stage.webp", w: 1200, h: 800 },
-    caption: "Amazon SDE OA-style practice", accent: "hsl(32 38% 46%)", seconds: 4.8, move: PAN_LEFT, backdrop: "grid",
+    caption: "Amazon SDE OA-style practice", accent: "hsl(32 38% 46%)", seconds: 4.8, move: PAN_LEFT, backdrop: "arcs",
   },
   { id: "infosys", name: "Infosys", logo: logo("infosys", 945, 370), caption: "Infosys-style online test practice", accent: "hsl(205 30% 46%)", seconds: 4.6, move: ZOOM_IN, backdrop: "arcs" },
-  { id: "microsoft", name: "Microsoft", logo: logo("microsoft", 960, 205), caption: "Microsoft OA-style practice", accent: "hsl(196 24% 46%)", seconds: 4.6, move: PAN_RIGHT, backdrop: "grid" },
+  { id: "microsoft", name: "Microsoft", logo: logo("microsoft", 960, 205), caption: "Microsoft OA-style practice", accent: "hsl(196 24% 46%)", seconds: 4.6, move: PAN_RIGHT, backdrop: "arcs" },
   { id: "cognizant", name: "Cognizant", logo: logo("cognizant", 960, 172), caption: "Cognizant GenC-style practice", accent: "hsl(222 30% 46%)", seconds: 4.6, move: ZOOM_OUT, backdrop: "streaks" },
   { id: "deloitte", name: "Deloitte", logo: logo("deloitte", 954, 179), caption: "Deloitte NLA-style practice", accent: "hsl(100 22% 40%)", seconds: 4.6, move: PAN_LEFT, backdrop: "arcs" },
-  { id: "wipro", name: "Wipro", logo: logo("wipro", 960, 756), caption: "Wipro Elite NTH-style practice", accent: "hsl(250 20% 48%)", seconds: 4.6, move: ZOOM_IN, backdrop: "grid" },
+  { id: "wipro", name: "Wipro", logo: logo("wipro", 960, 756), caption: "Wipro Elite NTH-style practice", accent: "hsl(250 20% 48%)", seconds: 4.6, move: ZOOM_IN, backdrop: "arcs" },
   { id: "capgemini", name: "Capgemini", logo: logo("capgemini", 948, 212), caption: "Capgemini-style online test practice", accent: "hsl(200 30% 46%)", seconds: 4.6, move: PAN_RIGHT, backdrop: "streaks" },
   { id: "hcltech", name: "HCLTech", logo: logo("hcltech", 960, 176), caption: "HCLTech-style online test practice", accent: "hsl(226 26% 48%)", seconds: 4.6, move: ZOOM_OUT, backdrop: "arcs" },
-  { id: "godrej", name: "Godrej", logo: logo("godrej", 953, 457), caption: "Godrej-style aptitude practice", accent: "hsl(340 22% 44%)", seconds: 4.6, move: PAN_LEFT, backdrop: "grid" },
+  { id: "godrej", name: "Godrej", logo: logo("godrej", 953, 457), caption: "Godrej-style aptitude practice", accent: "hsl(340 22% 44%)", seconds: 4.6, move: PAN_LEFT, backdrop: "arcs" },
 ];
 
 const FADE = 1.0; // crossfade seconds (scenes overlap this long)
@@ -69,7 +69,7 @@ export function CinematicBackground({ className = "" }: { className?: string }) 
   const reduce = useReducedMotion();
   const [index, setIndex] = useState(0);
   // Reduced motion: one calm static scene, no cycling, no camera movement.
-  const scene = reduce ? SCENES[1] : SCENES[index];
+  const scene = SCENES[reduce ? 0 : index];
 
   useEffect(() => {
     if (reduce) return;
@@ -183,7 +183,7 @@ function BigLogo({ scene }: { scene: Scene }) {
       width={scene.logo.w}
       height={scene.logo.h}
       sizes="(min-width: 1024px) 760px, 88vw"
-      className={`h-auto ${tall ? "w-[min(62vw,440px)]" : "w-[min(88vw,760px)]"} max-h-[46vh] object-contain opacity-45`}
+      className={`h-auto ${tall ? "w-[min(62vw,440px)]" : "w-[min(88vw,760px)]"} max-w-[86%] max-h-[46vh] object-contain opacity-45`}
       style={{ filter: "drop-shadow(0 24px 40px rgba(0,0,0,0.55))" }}
       onError={() => setFailed(true)}
     />
@@ -193,7 +193,7 @@ function BigLogo({ scene }: { scene: Scene }) {
 // Centered photo "art panel" with feathered edges, slightly graded to sit in the scene.
 function PhotoPanel({ scene, photo }: { scene: Scene; photo: Asset }) {
   return (
-    <div className="relative w-[min(94vw,1000px)]" style={{ aspectRatio: `${photo.w} / ${photo.h}`, translate: photo.shiftX ? `${photo.shiftX} 0` : undefined }}>
+    <div className="relative w-[min(94vw,1000px)] max-w-full" style={{ aspectRatio: `${photo.w} / ${photo.h}`, translate: photo.shiftX ? `${photo.shiftX} 0` : undefined }}>
       <Image
         src={photo.src}
         alt=""
@@ -221,36 +221,10 @@ function BackdropArt({ kind, accent }: { kind: Backdrop; accent: string }) {
   if (kind === "gpu") {
     return (
       <svg className="absolute inset-0 h-full w-full" viewBox="0 0 1000 600" preserveAspectRatio="xMidYMid slice">
-        <defs>
-          <pattern id="cores" width="22" height="22" patternUnits="userSpaceOnUse">
-            <rect x="3" y="3" width="15" height="15" rx="2" fill={accent} opacity="0.12" />
-          </pattern>
-          <radialGradient id="coreFade">
-            <stop offset="0.3" stopColor="#fff" stopOpacity="1" />
-            <stop offset="1" stopColor="#fff" stopOpacity="0" />
-          </radialGradient>
-          <mask id="coreMask"><rect width="1000" height="600" fill="url(#coreFade)" /></mask>
-        </defs>
-        <rect width="1000" height="600" fill="url(#cores)" mask="url(#coreMask)" />
         {["M0 110 H260 L300 150 H420", "M0 470 H200 L240 430 H330", "M1000 90 H780 L740 130 H610", "M1000 520 H820 L780 480 H660"].map((d) => (
           <path key={d} d={d} fill="none" stroke={line} strokeWidth="1.5" />
         ))}
       </svg>
-    );
-  }
-  if (kind === "grid") {
-    return (
-      <div
-        className="absolute inset-0 opacity-40"
-        style={{
-          backgroundImage: `linear-gradient(${line} 1px, transparent 1px), linear-gradient(90deg, ${line} 1px, transparent 1px)`,
-          backgroundSize: "64px 64px",
-          maskImage: "radial-gradient(ellipse 70% 55% at 50% 60%, black, transparent 75%)",
-          WebkitMaskImage: "radial-gradient(ellipse 70% 55% at 50% 60%, black, transparent 75%)",
-          transform: "perspective(900px) rotateX(55deg) translateY(22%)",
-          transformOrigin: "50% 100%",
-        }}
-      />
     );
   }
   if (kind === "arcs") {

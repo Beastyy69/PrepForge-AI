@@ -267,23 +267,49 @@ function FocusScene() {
   }, []);
   return (
     <div className="flex h-full flex-col items-center justify-center gap-4">
-      <div className="relative h-36 w-52 overflow-hidden rounded-xl bg-neutral-900">
-        {/* Face outline */}
-        <motion.div
-          className="absolute left-1/2 top-1/2 h-20 w-16 -translate-y-1/2 rounded-[45%] border-2"
-          animate={{ x: away ? 10 : -32, borderColor: away ? "#c08a2b" : "#6b9e7d" }}
-          transition={{ duration: 0.5 }}
-          style={{ marginLeft: 0 }}
-        />
+      <div className="relative h-36 w-52 overflow-hidden rounded-xl border border-border bg-gradient-to-b from-surface-muted to-surface">
+        {/* Illustrated demo user (no real camera on the landing page): head + shoulders that look away and back */}
+        <svg viewBox="0 0 208 144" className="absolute inset-0 h-full w-full" aria-hidden>
+          <motion.g animate={{ x: away ? 26 : 0, rotate: away ? 8 : 0 }} transition={{ duration: 0.5, ease: "easeInOut" }} style={{ originX: "104px", originY: "120px" }}>
+            {/* shoulders */}
+            <path d="M52 144 C56 116 76 104 104 104 C132 104 152 116 156 144 Z" className="fill-primary/25" />
+            {/* neck */}
+            <rect x="96" y="88" width="16" height="20" rx="6" fill="#d9b59a" />
+            {/* head */}
+            <ellipse cx="104" cy="66" rx="25" ry="30" fill="#e8c6aa" />
+            {/* hair */}
+            <path d="M79 62 C78 38 92 32 104 32 C118 32 131 40 129 62 C124 50 112 46 104 46 C94 46 84 50 79 62 Z" fill="#3b3532" />
+            {/* eyes (blink) */}
+            <motion.g animate={{ scaleY: [1, 1, 0.1, 1] }} transition={{ duration: 3, times: [0, 0.9, 0.95, 1], repeat: Infinity }} style={{ originY: "66px" }}>
+              <ellipse cx={away ? 100 : 95} cy="66" rx="2.6" ry="3" fill="#2a2624" />
+              <ellipse cx={away ? 120 : 113} cy="66" rx="2.6" ry="3" fill="#2a2624" />
+            </motion.g>
+            {/* smile */}
+            <path d={away ? "M104 82 Q110 84 116 81" : "M97 81 Q104 86 111 81"} fill="none" stroke="#a5705a" strokeWidth="2" strokeLinecap="round" />
+          </motion.g>
+          {/* face guide oval */}
+          <motion.ellipse
+            cx="104" cy="68" rx="36" ry="44" fill="none" strokeWidth="2" strokeDasharray="6 5"
+            animate={{ stroke: away ? "#c08a2b" : "#6b9e7d" }}
+            transition={{ duration: 0.4 }}
+          />
+          {/* corner brackets */}
+          {["M14 26 V14 H26", "M182 14 H194 V26", "M14 118 V130 H26", "M182 130 H194 V118"].map((d) => (
+            <path key={d} d={d} fill="none" strokeWidth="2" strokeLinecap="round" className="stroke-muted" opacity="0.6" />
+          ))}
+        </svg>
         {/* Scanning line */}
         <motion.div
           aria-hidden
-          className="absolute inset-x-0 h-8 bg-gradient-to-b from-transparent via-white/10 to-transparent"
+          className="absolute inset-x-0 h-8 bg-gradient-to-b from-transparent via-primary/15 to-transparent"
           animate={{ y: [-32, 144] }}
           transition={{ duration: 2.2, repeat: Infinity, ease: "linear" }}
         />
         <span className="absolute left-2 top-2 flex items-center gap-1 rounded-full bg-black/60 px-2 py-0.5 text-[10px] text-white">
           <span className="h-1.5 w-1.5 rounded-full bg-red-500" /> On device only
+        </span>
+        <span className="absolute bottom-2 right-2 rounded-full bg-black/60 px-2 py-0.5 text-[10px] text-white">
+          {away ? "Looking away" : "Face centered"}
         </span>
       </div>
       <AnimatePresence mode="wait">

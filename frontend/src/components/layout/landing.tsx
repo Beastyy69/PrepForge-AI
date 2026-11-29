@@ -5,7 +5,6 @@
 import { ArrowRight, BarChart3, Building2, Code2, FileText, MessagesSquare, ShieldCheck, Timer } from "lucide-react";
 import { motion, type Variants } from "motion/react";
 import { AIGuide } from "@/components/motion/ai-guide";
-import { AnimatedBackground } from "@/components/motion/animated-background";
 import { CinematicBackground } from "@/components/motion/cinematic-background";
 import { LinkButton } from "@/components/ui";
 
@@ -22,7 +21,6 @@ export function Hero() {
   return (
     <section className="relative isolate overflow-hidden">
       <CinematicBackground />
-      <AnimatedBackground />
       <div className="mx-auto grid max-w-6xl items-center gap-12 px-4 pt-16 pb-24 sm:pt-24 sm:pb-28 lg:grid-cols-[1.1fr_1fr]">
         <motion.div variants={container} initial="hidden" animate="show">
           <motion.p

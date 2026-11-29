@@ -2,8 +2,6 @@
 
 import { motion } from "motion/react";
 import Link from "next/link";
-import { AIGuide } from "@/components/motion/ai-guide";
-import { AnimatedBackground } from "@/components/motion/animated-background";
 import { CinematicBackground } from "@/components/motion/cinematic-background";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -84,16 +82,12 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
       </Card>
       </motion.div>
       </div>
-      {/* Right side: moving background + AI guide (sirf bade screen pe) */}
-      <aside className="relative isolate hidden items-center justify-center overflow-hidden border-l border-border bg-surface-muted/40 px-10 lg:flex">
+      {/* Right side: company logos background, NVIDIA first (sirf bade screen pe) */}
+      <aside className="relative isolate hidden items-start justify-center overflow-hidden border-l border-border px-10 pt-16 lg:flex">
         <CinematicBackground />
-        <AnimatedBackground />
-        <div className="flex w-full max-w-md flex-col items-center gap-6">
-          <AIGuide />
-          <p className="text-center text-sm text-muted">
-            Practise like the real thing: timed tests, AI interviews and progress you can see.
-          </p>
-        </div>
+        <p className="max-w-md text-center text-sm text-[#c9c3b8]/80">
+          Practise like the real thing: timed tests, AI interviews and progress you can see.
+        </p>
       </aside>
     </main>
   );

@@ -79,7 +79,7 @@ def test_submission_with_fake_judge0_hides_hidden_cases(client, candidate, monke
     assert r["status"] == "accepted" and r["passed"] == r["total"] == 5
     hidden = [x for x in r["results"] if x["hidden"]]
     assert hidden and all("input" not in x and "expected_output" not in x for x in hidden)
-    assert client.get("/coding/problems", headers=candidate).json()[2]["solved"] is True
+    assert client.get("/coding/problems", headers=candidate).json()["classics"][2]["solved"] is True
 
 
 def test_feedback_complexity_heuristic(client, candidate):

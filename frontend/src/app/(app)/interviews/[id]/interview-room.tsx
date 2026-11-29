@@ -89,6 +89,10 @@ export function InterviewRoom({ id }: { id: number }) {
   const [captions, setCaptions] = useState(true);
   const [camOn, setCamOn] = useState(false);
   const [elapsed, setElapsed] = useState(0);
+  // Hands-free answering: mic opens by itself after each question and closes on silence / time limit.
+  const [handsFree, setHandsFree] = useState(true);
+  const [answerLimit, setAnswerLimit] = useState(120);
+  const [sendIn, setSendIn] = useState<number | null>(null); // auto-send countdown after transcription
   const camera = useRef<CameraHandle>(null);
 
   // Call timer for the video-call layout
@@ -126,6 +130,14 @@ export function InterviewRoom({ id }: { id: number }) {
     } catch {}
   }, [answer, draftKey]);
 
+  useEffect(() => {
+    try {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- restore saved preferences
+      setHandsFree(localStorage.getItem("pf-handsfree") !== "0");
+      setAnswerLimit(Number(localStorage.getItem("pf-answer-limit")) || 120);
+    } catch {}
+  }, []);
+
   const current = session?.turns.find((t) => t.answer === null);
 
   // Read each new question aloud (browser text-to-speech) and focus the answer box.
@@ -152,7 +164,21 @@ export function InterviewRoom({ id }: { id: number }) {
     router.push(`/interviews/${id}/report`);
   }
 
+  // Hands-free: after the transcript arrives, send it automatically unless the candidate chooses to edit.
+  useEffect(() => {
+    if (sendIn === null) return;
+    if (sendIn <= 0) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- countdown finished
+      setSendIn(null);
+      submit();
+      return;
+    }
+    const t = setTimeout(() => setSendIn((n) => (n === null ? null : n - 1)), 1000);
+    return () => clearTimeout(t);
+  }, [sendIn]); // eslint-disable-line react-hooks/exhaustive-deps
+
   async function submit(skipped = false) {
+    setSendIn(null);
     if (busy || (!skipped && !answer.trim())) return;
     setBusy(true);
     setError(null);
@@ -230,15 +256,63 @@ export function InterviewRoom({ id }: { id: number }) {
       className="space-y-3"
     >
       {(session.input_mode === "voice" || session.input_mode === "video") && session.microphone_consent && (
-        <VoiceRecorder
-          disabled={busy}
-          onRecordingStart={() => window.speechSynthesis?.cancel()}
-          onRecordingChange={setRecording}
-          onTranscript={(text, duration) => {
-            setAnswer((a) => (a ? `${a} ${text}` : text));
-            setVoiceDuration(duration);
-          }}
-        />
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={handsFree}
+                onChange={(e) => {
+                  setHandsFree(e.target.checked);
+                  try {
+                    localStorage.setItem("pf-handsfree", e.target.checked ? "1" : "0");
+                  } catch {}
+                }}
+              />
+              Hands-free (mic opens after each question)
+            </label>
+            <label className="flex items-center gap-2">
+              Answer time
+              <select
+                className="rounded-md border border-border bg-surface px-2 py-1 text-sm"
+                value={answerLimit}
+                onChange={(e) => {
+                  setAnswerLimit(Number(e.target.value));
+                  try {
+                    localStorage.setItem("pf-answer-limit", e.target.value);
+                  } catch {}
+                }}
+              >
+                {[30, 60, 90, 120, 180].map((n) => (
+                  <option key={n} value={n}>{n < 60 ? `${n}s` : `${n / 60} min`}</option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <VoiceRecorder
+            disabled={busy}
+            handsFree={handsFree}
+            ready={!speaking && !busy && sendIn === null}
+            armKey={current.id}
+            maxSeconds={answerLimit}
+            onRecordingStart={() => window.speechSynthesis?.cancel()}
+            onRecordingChange={setRecording}
+            onTranscript={(text, duration) => {
+              setAnswer((a) => (a ? `${a} ${text}` : text));
+              setVoiceDuration(duration);
+              if (handsFree) setSendIn(5);
+            }}
+          />
+          {sendIn !== null && (
+            <div className="flex flex-wrap items-center gap-2 rounded-lg bg-primary-soft px-3 py-2 text-sm" role="status">
+              Sending your answer in {sendIn}s...
+              <Button type="button" size="sm" onClick={() => submit()}>Send now</Button>
+              <Button type="button" size="sm" variant="ghost" onClick={() => { setSendIn(null); answerBox.current?.focus(); }}>
+                Edit first
+              </Button>
+            </div>
+          )}
+        </div>
       )}
       <label htmlFor="answer" className="sr-only">Your answer</label>
       <Textarea
@@ -247,7 +321,10 @@ export function InterviewRoom({ id }: { id: number }) {
         value={answer}
         maxLength={8000}
         disabled={busy}
-        onChange={(e) => setAnswer(e.target.value)}
+        onChange={(e) => {
+          setSendIn(null);
+          setAnswer(e.target.value);
+        }}
         onKeyDown={(e) => {
           if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
             e.preventDefault();
@@ -257,7 +334,7 @@ export function InterviewRoom({ id }: { id: number }) {
         placeholder={
           session.input_mode === "text"
             ? "Type your answer. Structure it: direct answer, reasoning, then an example."
-            : "Record your answer or type here. You can edit the transcript before sending."
+            : "Speak when the mic opens, or type here. The transcript appears here before it is sent."
         }
         className="min-h-32 resize-y text-base leading-relaxed"
       />

@@ -16,6 +16,14 @@ type Problem = {
   attempted: boolean;
   company: { slug: string; name: string } | null;
 };
+type ProblemList = {
+  set_number: number;
+  current_set: number;
+  set_size: number;
+  submitted_in_current_set: number;
+  problems: Problem[];
+  classics: Problem[];
+};
 type Status = { execution_available: boolean; message: string | null };
 
 // Full class names (Tailwind only generates classes it can see written out)
@@ -23,7 +31,12 @@ const DIFF_TEXT = { easy: "text-success", medium: "text-warning", hard: "text-da
 const DIFF_ORDER = { easy: 0, medium: 1, hard: 2 };
 
 export default function CodingPage() {
-  const problems = useApi(() => api<Problem[]>("/coding/problems"));
+  const [tab, setTab] = useState<"set" | "classics">("set");
+  const [setNo, setSetNo] = useState<number | null>(null);
+  const problems = useApi(
+    () => api<ProblemList>("/coding/problems", { query: setNo ? { set: setNo } : {} }),
+    [setNo],
+  );
   const status = useApi(() => api<Status>("/coding/status"));
   const [q, setQ] = useState("");
   const [difficulty, setDifficulty] = useState("");
@@ -32,7 +45,8 @@ export default function CodingPage() {
   const [state, setState] = useState("");
   const [sort, setSort] = useState("default");
 
-  const all = useMemo(() => problems.data ?? [], [problems.data]);
+  const data = problems.data;
+  const all = useMemo(() => (data ? (tab === "set" ? data.problems : data.classics) : []), [data, tab]);
   const topics = useMemo(() => [...new Set(all.map((p) => p.topic))].sort(), [all]);
   const companies = useMemo(
     () => [...new Map(all.filter((p) => p.company).map((p) => [p.company!.slug, p.company!.name])).entries()].sort((a, b) => a[1].localeCompare(b[1])),
@@ -69,6 +83,57 @@ export default function CodingPage() {
         <Alert tone="warning" className="mb-4" title="Code execution is unavailable">
           No code runner is configured on this server, so code cannot be run or graded yet. You can still read problems and write code.
         </Alert>
+      )}
+
+      {data && (
+        <div className="mb-4 flex flex-wrap items-center gap-2">
+          <div role="tablist" aria-label="Problem lists" className="flex rounded-lg border border-border p-0.5">
+            {([["set", `My set ${data.set_number}`], ["classics", "Company classics"]] as const).map(([key, text]) => (
+              <button
+                key={key}
+                role="tab"
+                type="button"
+                aria-selected={tab === key}
+                onClick={() => setTab(key)}
+                className={`rounded-md px-3 py-1.5 text-sm font-medium ${tab === key ? "bg-primary-soft text-primary" : "text-muted hover:text-foreground"}`}
+              >
+                {text}
+              </button>
+            ))}
+          </div>
+          {tab === "set" && data.current_set > 1 && (
+            <Select
+              aria-label="Problem set"
+              className="w-auto"
+              value={String(data.set_number)}
+              onChange={(e) => setSetNo(Number(e.target.value))}
+            >
+              {Array.from({ length: data.current_set }, (_, i) => data.current_set - i).map((n) => (
+                <option key={n} value={n}>Set {n}{n === data.current_set ? " (current)" : ""}</option>
+              ))}
+            </Select>
+          )}
+        </div>
+      )}
+
+      {data && tab === "set" && (
+        <Card className="mb-4 py-3">
+          <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm">
+            <p>
+              <span className="font-medium">Set {data.current_set} progress:</span>{" "}
+              {data.submitted_in_current_set}/{data.set_size} problems submitted
+            </p>
+            <p className="text-xs text-muted">
+              Submit every problem in this set (any result) to unlock set {data.current_set + 1}. Every set is generated just for you.
+            </p>
+          </div>
+          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-muted">
+            <div
+              className="h-full rounded-full bg-primary transition-[width]"
+              style={{ width: `${(100 * data.submitted_in_current_set) / data.set_size}%` }}
+            />
+          </div>
+        </Card>
       )}
 
       {all.length > 0 && (
@@ -124,7 +189,7 @@ export default function CodingPage() {
       </div>
 
       <LoadState loading={problems.loading} error={problems.error} onRetry={problems.reload} />
-      {problems.data && (
+      {data && (
         <Card className="overflow-x-auto p-0">
           <table className="w-full text-sm">
             <thead className="border-b border-border text-left text-xs text-muted">
@@ -168,7 +233,9 @@ export default function CodingPage() {
         </Card>
       )}
       <p className="mt-3 text-xs text-muted">
-        Problems are original practice problems of the same type as those reported for each company&apos;s test. They are not real past questions.
+        {tab === "set"
+          ? "Set problems are generated from classic problem types seen in company online tests. Each one has 2 sample tests and 100 hidden tests whose answers are computed by a reference solution."
+          : "Problems are original practice problems of the same type as those reported for each company's test. They are not real past questions."}
       </p>
     </>
   );

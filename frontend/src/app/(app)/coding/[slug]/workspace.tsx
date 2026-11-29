@@ -218,7 +218,7 @@ export function CodingWorkspace({ slug }: { slug: string }) {
               ]}
             />
           </div>
-          <div className="max-h-[calc(100vh-12rem)] overflow-y-auto p-4">
+          <div className="no-scrollbar max-h-[calc(100vh-12rem)] overflow-y-auto p-4">
             {leftTab === "description" && (
               <>
                 <h1 className="text-xl font-semibold">{p.title}</h1>

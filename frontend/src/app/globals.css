@@ -24,6 +24,7 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
+    color-scheme: dark; /* native scrollbars/inputs render dark, not white */
     --background: #0e1116;
     --surface: #161a22;
     --surface-muted: #1d222c;
@@ -97,4 +98,12 @@ body {
     animation: none !important;
     transition: none !important;
   }
+}
+
+/* Scrollable area without a visible scrollbar (still scrolls with wheel, touch and keyboard). */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }

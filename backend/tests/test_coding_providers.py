@@ -88,7 +88,7 @@ def test_submit_stops_at_first_failure(client, candidate, monkeypatch):
 
 
 def test_problem_list_has_company_and_attempted(client, candidate):
-    rows = client.get("/coding/problems", headers=candidate).json()
+    rows = client.get("/coding/problems", headers=candidate).json()["classics"]
     assert len(rows) >= 40
     tcs = next(p for p in rows if p["slug"] == "move-zeros-to-end")
     assert tcs["company"] == {"slug": "tcs", "name": "TCS"} and tcs["attempted"] is False

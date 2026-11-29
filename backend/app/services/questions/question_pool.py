@@ -91,6 +91,32 @@ def user_order(user_id: int, question_id: int, n: int) -> list[int]:
     return order
 
 
+BANK_SIZE = 50  # a candidate sees at most this many questions in the question bank
+
+
+def bank_selection(rows: list[dict], user_id: int, size: int = BANK_SIZE) -> list[int]:
+    """Question bank ke liye har user ka apna scrambled set (max `size`).
+
+    rows: matching questions as {"id", "source_type"}. Authentic and AI-generated questions are shuffled separately
+    with a per-user seed and then interleaved (authentic, AI, authentic, ...), so every user gets a different mix of
+    both. When one kind runs out the other fills the rest. Same user + same filters => same order (stable paging).
+    """
+    rng = random.Random(make_seed("bank-list", user_id))
+    groups: dict[str, list[int]] = {"authentic": [], "ai_generated": []}
+    for r in sorted(rows, key=lambda r: r["id"]):  # sort first so the shuffle does not depend on DB row order
+        groups.setdefault(r["source_type"], []).append(r["id"])
+    for ids in groups.values():
+        rng.shuffle(ids)
+    lanes = [ids for ids in groups.values() if ids]
+    rng.shuffle(lanes)  # some users start with an authentic question, some with an AI one
+    out: list[int] = []
+    while len(out) < size and any(lanes):
+        for ids in lanes:
+            if ids and len(out) < size:
+                out.append(ids.pop())
+    return out
+
+
 def question_snapshot(q: QuestionRecord, seed: int) -> dict:
     """Pool question ki attempt copy - options shuffled, order saved (admin fix ke baad rescore ke liye)."""
     snap = {

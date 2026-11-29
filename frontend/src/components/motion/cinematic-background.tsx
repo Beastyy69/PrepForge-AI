@@ -2,8 +2,8 @@
 
 // Landing/auth background: a slow, cinematic "loading screen" sequence (original design; GTA V only as mood reference).
 // One SCENES array is the single source of truth: logo/photo, accent, caption, duration, camera move and backdrop all
-// change together. Logos are shown BIG and CENTERED; Amazon uses a centered photo "art panel".
-// The NVIDIA logo opens the sequence as the longer hero scene (8 s); the other companies follow.
+// change together. Logos are shown BIG and CENTERED; Amazon and NVIDIA use a centered photo "art panel".
+// NVIDIA (keynote photo) opens the sequence as the long hero scene (13 s); the other companies follow.
 //
 // Assets (see public/brand-logos/ATTRIBUTION.md):
 //   public/brand-logos/dark/{tcs,nvidia,google,accenture,amazon,infosys,microsoft,cognizant,deloitte,wipro,capgemini,
@@ -41,8 +41,8 @@ const logo = (id: string, w: number, h: number): Asset => ({ src: `/brand-logos/
 
 export const SCENES: Scene[] = [
   {
-    id: "nvidia", name: "NVIDIA", logo: logo("nvidia", 951, 176),
-    caption: "AI features powered through NVIDIA services", accent: "hsl(84 30% 42%)", seconds: 8,
+    id: "nvidia", name: "NVIDIA", logo: logo("nvidia", 951, 176), photo: { src: "/people/nvidia-keynote.webp", w: 735, h: 490, shiftX: "-9%" },
+    caption: "AI features powered through NVIDIA services", accent: "hsl(84 30% 42%)", seconds: 13,
     move: { from: { scale: 1.1, x: "1.5%" }, to: { scale: 1.0, x: "-1.5%" } }, backdrop: "gpu",
   },
   { id: "tcs", name: "TCS", logo: logo("tcs", 890, 274), caption: "TCS NQT-style practice", accent: "hsl(213 32% 48%)", seconds: 4.8, move: ZOOM_IN, backdrop: "streaks" },

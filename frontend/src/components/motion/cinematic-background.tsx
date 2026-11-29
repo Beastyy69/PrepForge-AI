@@ -18,7 +18,7 @@ import { useEffect, useState } from "react";
 
 type Backdrop = "streaks" | "arcs" | "gpu";
 type Move = { from: TargetAndTransition; to: TargetAndTransition };
-type Asset = { src: string; w: number; h: number };
+type Asset = { src: string; w: number; h: number; focusX?: number }; // focusX: where the subject's face is (0..1 across the photo)
 
 type Scene = {
   id: string;
@@ -41,7 +41,7 @@ const logo = (id: string, w: number, h: number): Asset => ({ src: `/brand-logos/
 
 export const SCENES: Scene[] = [
   {
-    id: "nvidia", name: "NVIDIA", logo: logo("nvidia", 951, 176), photo: { src: "/people/nvidia-keynote.webp", w: 735, h: 490 },
+    id: "nvidia", name: "NVIDIA", logo: logo("nvidia", 951, 176), photo: { src: "/people/nvidia-keynote.webp", w: 735, h: 490, focusX: 0.65 },
     caption: "AI features powered through NVIDIA services", accent: "hsl(84 30% 42%)", seconds: 13,
     move: { from: { scale: 1.1, x: "1.5%" }, to: { scale: 1.0, x: "-1.5%" } }, backdrop: "gpu",
   },
@@ -65,7 +65,9 @@ export const SCENES: Scene[] = [
 const FADE = 1.0; // crossfade seconds (scenes overlap this long)
 const TOTAL = SCENES.reduce((s, x) => s + x.seconds, 0);
 
-export function CinematicBackground({ className = "" }: { className?: string }) {
+// photoFocusX: on wide screens, slide photos so the subject's face sits at this fraction of the width
+// (the landing page uses it to put Jensen in the gap between the headline and the guide card).
+export function CinematicBackground({ className = "", photoFocusX }: { className?: string; photoFocusX?: number }) {
   const reduce = useReducedMotion();
   const [index, setIndex] = useState(0);
   // Reduced motion: one calm static scene, no cycling, no camera movement.
@@ -80,7 +82,7 @@ export function CinematicBackground({ className = "" }: { className?: string }) 
   return (
     <div aria-hidden className={`pointer-events-none absolute inset-0 -z-20 overflow-hidden bg-[#0d0e10] ${className}`}>
       <AnimatePresence initial={false}>
-        <SceneView key={scene.id} scene={scene} still={!!reduce} />
+        <SceneView key={scene.id} scene={scene} still={!!reduce} photoFocusX={photoFocusX} />
       </AnimatePresence>
 
       {/* film treatment: grain + very light scanlines + vignette (static layers) */}
@@ -141,7 +143,7 @@ function Timeline({ index }: { index: number }) {
   );
 }
 
-function SceneView({ scene, still }: { scene: Scene; still: boolean }) {
+function SceneView({ scene, still, photoFocusX }: { scene: Scene; still: boolean; photoFocusX?: number }) {
   return (
     <motion.div
       className="absolute inset-0"
@@ -163,7 +165,7 @@ function SceneView({ scene, still }: { scene: Scene; still: boolean }) {
         animate={still ? undefined : scene.move.to}
         transition={{ duration: scene.seconds + FADE, ease: "linear" }}
       >
-        {scene.photo ? <PhotoPanel scene={scene} photo={scene.photo} /> : <BigLogo scene={scene} />}
+        {scene.photo ? <PhotoPanel scene={scene} photo={scene.photo} focusX={photoFocusX} /> : <BigLogo scene={scene} />}
       </motion.div>
     </motion.div>
   );
@@ -192,9 +194,16 @@ function BigLogo({ scene }: { scene: Scene }) {
 
 // Full-screen photo: covers the whole background (slightly oversized so the slow camera move never shows an
 // edge), graded darker so the page content stays readable. The film vignette on top softens the edges.
-function PhotoPanel({ scene, photo }: { scene: Scene; photo: Asset }) {
+function PhotoPanel({ scene, photo, focusX }: { scene: Scene; photo: Asset; focusX?: number }) {
+  // Wide screens + a requested focus: make the photo 145% wide and shift it so photo.focusX lands at focusX.
+  const W = 1.45;
+  const shift = focusX !== undefined && photo.focusX !== undefined ? photo.focusX * W - focusX : null;
+  const style = shift === null ? undefined : ({ "--pl": `${-shift * 100}%`, "--pw": `${W * 100}%` } as React.CSSProperties);
   return (
-    <div className="absolute -inset-[6%]">
+    <div
+      className={`absolute -inset-[6%] ${shift === null ? "" : "lg:right-auto lg:left-[var(--pl)] lg:w-[var(--pw)]"}`}
+      style={style}
+    >
       <Image
         src={photo.src}
         alt=""

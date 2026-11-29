@@ -20,7 +20,7 @@ const item: Variants = {
 export function Hero() {
   return (
     <section className="relative isolate overflow-hidden">
-      <CinematicBackground />
+      <CinematicBackground photoFocusX={0.54} />
       <div className="mx-auto grid max-w-6xl items-center gap-12 px-4 pt-16 pb-24 sm:pt-24 sm:pb-28 lg:grid-cols-[1.1fr_1fr]">
         <motion.div variants={container} initial="hidden" animate="show">
           <motion.p

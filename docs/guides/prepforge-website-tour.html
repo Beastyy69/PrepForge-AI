@@ -1,0 +1,620 @@
+<title>PrepForge Website Tour</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+/* Layout: reading column + sticky chip nav. Each section = "screen pe kya dikhta hai" (mini wireframe) + "tum kya karte ho" steps + "peeche kya hota hai" + Riya ka example. Wireframes use the same tokens so they work in both themes. */
+:root {
+  --bg: #F3F5F9; --surface: #FFFFFF; --fg: #172033; --muted: #5A6478; --line: #D5DBE6;
+  --accent: #2F4BD8; --accent-soft: #E3E8FD; --hl: #FFE27A; --hl-fg: #3A2E00;
+  --ok: #1E7F52; --ok-soft: #DDF3E8; --warn: #A35A00; --warn-soft: #FCEBD2; --bad: #C0362C; --bad-soft: #FBE1DE;
+  --screen: #F8FAFD;
+  --display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --body: "Inter", "Segoe UI", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0F1420; --surface: #171E2D; --fg: #E6EAF2; --muted: #9AA4B8; --line: #2A3447;
+  --accent: #8EA2FF; --accent-soft: #1F2A4A; --hl: #5E4F10; --hl-fg: #FFF3C2;
+  --ok: #5FD3A0; --ok-soft: #14352A; --warn: #F0B35A; --warn-soft: #3A2A12; --bad: #FF8A80; --bad-soft: #3D1C1A;
+  --screen: #121927; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0F1420; --surface: #171E2D; --fg: #E6EAF2; --muted: #9AA4B8; --line: #2A3447;
+  --accent: #8EA2FF; --accent-soft: #1F2A4A; --hl: #5E4F10; --hl-fg: #FFF3C2;
+  --ok: #5FD3A0; --ok-soft: #14352A; --warn: #F0B35A; --warn-soft: #3A2A12; --bad: #FF8A80; --bad-soft: #3D1C1A;
+  --screen: #121927; color-scheme: dark }
+
+body { background: var(--bg); color: var(--fg); font-family: var(--body); font-size: 16px; line-height: 1.65; }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--bg); }
+.wrap { max-width: 860px; margin: 0 auto; padding-block: 40px 80px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: flex; flex-direction: column; gap: 64px; }
+h1, h2, h3 { font-family: var(--display); line-height: 1.2; text-wrap: balance; margin: 0; }
+h1 { font-size: clamp(2rem, 6vw, 2.9rem); font-weight: 700; letter-spacing: -0.02em; }
+h2 { font-size: 1.6rem; font-weight: 600; }
+h3 { font-size: 1.05rem; font-weight: 600; }
+p { margin: 0; }
+section { display: flex; flex-direction: column; gap: 18px; scroll-margin-top: 72px; }
+.eyebrow { font-family: var(--mono); font-size: 0.75rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent); }
+.lead { font-size: 1.12rem; color: var(--muted); max-width: 64ch; }
+.small { font-size: 0.86rem; color: var(--muted); }
+code { font-family: var(--mono); font-size: 0.86em; background: var(--accent-soft); padding: 1px 6px; border-radius: 4px; overflow-wrap: anywhere; }
+ul.plain { margin: 0; padding-left: 1.25em; display: flex; flex-direction: column; gap: 6px; }
+a { color: var(--accent); }
+
+nav.toc { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--bg); padding-block: 10px; border-bottom: 1px solid var(--line); margin-bottom: -48px; }
+nav.toc .row { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: thin; }
+nav.toc a { flex: none; font-size: 0.82rem; text-decoration: none; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 4px 11px; background: var(--surface); }
+nav.toc a:hover, nav.toc a:focus-visible { color: var(--accent); border-color: var(--accent); outline: none; }
+
+.url { font-family: var(--mono); font-size: 0.78rem; color: var(--accent); background: var(--accent-soft); border-radius: 6px; padding: 2px 8px; width: fit-content; }
+.cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+@media (max-width: 720px) { .cols { grid-template-columns: 1fr; } }
+.cols > div { min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.lbl { font-family: var(--mono); font-size: 0.7rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+
+ol.steps { list-style: none; margin: 0; padding: 0; counter-reset: s; display: flex; flex-direction: column; gap: 9px; }
+ol.steps li { counter-increment: s; display: grid; grid-template-columns: 28px 1fr; gap: 10px; font-size: 0.95rem; }
+ol.steps li::before { content: counter(s); font-family: var(--display); font-weight: 700; font-size: 0.8rem; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); }
+ol.steps li > span { min-width: 0; }
+
+.behind { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; font-size: 0.93rem; }
+.behind ul { margin: 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: 4px; }
+.story { border-left: 3px solid var(--hl); background: var(--surface); padding: 12px 16px; border-radius: 0 10px 10px 0; font-size: 0.95rem; display: flex; flex-direction: column; gap: 6px; }
+.story b.who { font-family: var(--mono); font-size: 0.72rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--hl-fg); background: var(--hl); padding: 1px 7px; border-radius: 4px; width: fit-content; }
+
+/* wireframe */
+.screen { background: var(--screen); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; font-size: 0.8rem; }
+.screen .bar { display: flex; gap: 6px; align-items: center; padding: 7px 10px; border-bottom: 1px solid var(--line); background: var(--surface); }
+.screen .bar i { width: 8px; height: 8px; border-radius: 50%; background: var(--line); }
+.screen .bar span { font-family: var(--mono); font-size: 0.7rem; color: var(--muted); margin-left: 6px; }
+.screen .body { padding: 12px; display: flex; flex-direction: column; gap: 9px; }
+.w-h { font-family: var(--display); font-weight: 600; font-size: 0.95rem; }
+.w-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.w-card { background: var(--surface); border: 1px solid var(--line); border-radius: 7px; padding: 8px 10px; display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.w-grid { display: grid; gap: 6px; }
+.g2 { grid-template-columns: 1fr 1fr; } .g3 { grid-template-columns: repeat(3, 1fr); } .g4 { grid-template-columns: repeat(4, 1fr); }
+.w-stat b { font-family: var(--display); font-size: 1.05rem; display: block; }
+.w-stat span { color: var(--muted); font-size: 0.7rem; }
+.w-btn { display: inline-block; background: var(--accent); color: var(--surface); border-radius: 5px; padding: 2px 9px; font-size: 0.72rem; font-weight: 600; }
+.w-btn.sec { background: transparent; color: var(--fg); border: 1px solid var(--line); font-weight: 500; }
+.w-badge { display: inline-block; border: 1px solid var(--line); border-radius: 999px; padding: 0 7px; font-size: 0.68rem; color: var(--muted); }
+.w-badge.ok { color: var(--ok); border-color: var(--ok); } .w-badge.warn { color: var(--warn); border-color: var(--warn); } .w-badge.bad { color: var(--bad); border-color: var(--bad); } .w-badge.pri { color: var(--accent); border-color: var(--accent); }
+.w-opt { border: 1px solid var(--line); border-radius: 5px; padding: 3px 8px; display: flex; gap: 6px; align-items: center; }
+.w-opt::before { content: ""; width: 9px; height: 9px; border-radius: 50%; border: 1px solid var(--muted); flex: none; }
+.w-opt.sel { border-color: var(--accent); background: var(--accent-soft); }
+.w-opt.sel::before { background: var(--accent); border-color: var(--accent); }
+.w-opt.right { border-color: var(--ok); background: var(--ok-soft); }
+.w-alert { border-radius: 6px; padding: 5px 9px; font-size: 0.74rem; }
+.w-alert.info { background: var(--accent-soft); color: var(--fg); } .w-alert.warn { background: var(--warn-soft); color: var(--fg); }
+.w-input { border: 1px solid var(--line); background: var(--surface); border-radius: 5px; padding: 3px 8px; color: var(--muted); }
+.nav-cells { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
+.nav-cells span { border: 1px solid var(--line); border-radius: 4px; text-align: center; font-size: 0.7rem; padding: 2px 0; font-variant-numeric: tabular-nums; }
+.nav-cells .a { background: var(--ok-soft); border-color: var(--ok); } .nav-cells .r { background: var(--warn-soft); border-color: var(--warn); } .nav-cells .c { outline: 2px solid var(--accent); outline-offset: -1px; }
+.timer { font-family: var(--mono); font-size: 0.9rem; font-weight: 500; font-variant-numeric: tabular-nums; }
+.code { font-family: var(--mono); font-size: 0.72rem; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 7px 9px; white-space: pre; overflow-x: auto; line-height: 1.5; }
+.chat { display: flex; flex-direction: column; gap: 6px; }
+.chat .q { background: var(--accent-soft); border-radius: 8px 8px 8px 2px; padding: 6px 9px; max-width: 92%; }
+.chat .a { background: var(--surface); border: 1px solid var(--line); border-radius: 8px 8px 2px 8px; padding: 6px 9px; max-width: 92%; align-self: flex-end; }
+.bars { display: flex; align-items: flex-end; gap: 6px; height: 54px; border-bottom: 1px solid var(--line); padding-inline: 4px; }
+.bars span { flex: 1; background: var(--accent); border-radius: 3px 3px 0 0; opacity: 0.85; }
+.shell { display: grid; grid-template-columns: 150px 1fr; }
+.shell .side { border-right: 1px solid var(--line); background: var(--surface); padding: 10px; display: flex; flex-direction: column; gap: 3px; font-size: 0.74rem; }
+.shell .side span { padding: 2px 6px; border-radius: 4px; color: var(--muted); }
+.shell .side span.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+@media (max-width: 520px) { .shell { grid-template-columns: 1fr; } .shell .side { border-right: 0; border-bottom: 1px solid var(--line); flex-direction: row; flex-wrap: wrap; } .g4 { grid-template-columns: 1fr 1fr; } }
+
+.journey { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 0.85rem; }
+.journey span { background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; }
+.journey em { color: var(--muted); font-style: normal; }
+</style>
+
+<div class="wrap">
+
+<header style="display:flex;flex-direction:column;gap:16px">
+  <span class="eyebrow">PrepForge AI · Website tour</span>
+  <h1>Website ka har section kaise kaam karta hai</h1>
+  <p class="lead">Ye page student ki nazar se hai. Har section mein: screen pe kya dikhta hai, tum kya click karte ho, uske peeche kya hota hai, aur ek student "Riya" ka example.</p>
+  <div class="journey" aria-label="Riya ka safar">
+    <span>Register</span><em>→</em><span>Dashboard</span><em>→</em><span>Resume upload</span><em>→</em><span>TCS company page</span><em>→</em><span>Question bank</span><em>→</em><span>Timed test</span><em>→</em><span>Result</span><em>→</em><span>Coding</span><em>→</em><span>Interview</span><em>→</em><span>Analytics</span>
+  </div>
+  <p class="small">Neeche ke screens simple sketch hain, asli design nahi. Saare labels aur rules frontend code (<code>frontend/src/app</code>) se liye gaye hain. Naam aur numbers example hain.</p>
+</header>
+
+<nav class="toc" aria-label="Sections">
+  <div class="row">
+    <a href="#shell">Menu</a><a href="#login">Login</a><a href="#dashboard">Dashboard</a><a href="#resumes">Resumes</a>
+    <a href="#companies">Companies</a><a href="#questions">Question bank</a><a href="#assessments">Assessments</a>
+    <a href="#result">Result</a><a href="#coding">Coding</a><a href="#interviews">Interviews</a><a href="#report">Interview report</a>
+    <a href="#analytics">Analytics</a><a href="#notifications">Notifications</a><a href="#settings">Settings</a><a href="#admin">Admin</a>
+  </div>
+</nav>
+
+<!-- SHELL -->
+<section id="shell">
+  <span class="eyebrow">Shuruaat</span>
+  <h2>Website ka dhaancha: left menu</h2>
+  <div class="cols">
+    <div>
+      <div class="screen" aria-hidden="true"><div class="bar"><i></i><i></i><i></i><span>localhost:3000/dashboard</span></div>
+        <div class="shell">
+          <div class="side"><b style="font-family:var(--display);margin-bottom:4px">PrepForge AI</b>
+            <span class="on">Dashboard</span><span>Question bank</span><span>Companies</span><span>Assessments</span><span>Coding</span><span>Interviews</span><span>Resumes</span><span>Analytics</span><span>Settings</span><span style="color:var(--accent)">Admin (sirf admin)</span>
+            <span style="margin-top:6px">Riya Sharma · 🔔 1</span><span>Log out</span></div>
+          <div class="body"><div class="w-h">Page ka content yahan</div><div class="w-card" style="height:80px"></div></div>
+        </div>
+      </div>
+    </div>
+    <div>
+      <span class="lbl">Kaise kaam karta hai</span>
+      <ul class="plain">
+        <li>Login ke baad har page is <strong>AppShell</strong> ke andar khulta hai: left mein 9 links, neeche naam, notification bell aur Log out. Phone pe ye menu upar "Menu" button mein chala jaata hai.</li>
+        <li>Page khulte hi app <code>/auth/me</code> se check karta hai ki tum logged in ho. Nahi ho toh seedha <strong>/login</strong> pe bhej deta hai.</li>
+        <li>Backend band ho toh "Cannot reach the PrepForge server" aur ek <strong>Retry</strong> button dikhta hai.</li>
+        <li>Admin role wale user ko ek extra link <strong>Admin</strong> dikhta hai.</li>
+        <li>Har page pe teen states hoti hain: loading (spinner), error (Retry button), aur empty ("No attempts yet" jaisa message).</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- LOGIN -->
+<section id="login">
+  <span class="eyebrow">1 · Home, Register, Login</span>
+  <h2>Account banana</h2>
+  <div class="url">/ · /register · /login</div>
+  <div class="cols">
+    <div>
+      <span class="lbl">Tum kya karte ho</span>
+      <ol class="steps">
+        <li><span><strong>/</strong> (landing page) pe features dikhte hain: Timed assessments, AI interviews, Company practice, Coding workspace, Resume-based questions, Progress analytics. Saath mein ek chhota animated "guided tour" bhi.</span></li>
+        <li><span><strong>/register</strong> pe naam, email aur password (kam se kam 8 characters, letters aur numbers).</span></li>
+        <li><span>Submit karte hi account ban jaata hai aur tum seedha <strong>Dashboard</strong> pe pahunch jaate ho.</span></li>
+      </ol>
+    </div>
+    <div class="behind"><span class="lbl">Peeche kya hota hai</span>
+      <ul><li>Password hash hokar save hota hai.</li><li>Login ek secure cookie mein 8 ghante tak rehta hai. JavaScript use padh nahi sakta.</li><li>Website se sirf student account banta hai. Admin sirf command line se banta hai.</li></ul>
+    </div>
+  </div>
+  <div class="story"><b class="who">Riya</b><p>Riya <strong>/register</strong> pe "Riya Sharma" se account banati hai aur seedha dashboard pe aa jaati hai.</p></div>
+</section>
+
+<!-- DASHBOARD -->
+<section id="dashboard">
+  <span class="eyebrow">2 · Dashboard</span>
+  <h2>Home screen: ek nazar mein progress</h2>
+  <div class="url">/dashboard</div>
+  <div class="cols">
+    <div>
+      <div class="screen" aria-hidden="true"><div class="bar"><i></i><i></i><i></i><span>/dashboard</span></div>
+        <div class="body">
+          <div class="w-h">Welcome, Riya</div>
+          <div class="w-alert info"><b>Demo AI mode</b>: interview questions and feedback come from the built-in mock provider</div>
+          <div class="w-grid g4">
+            <div class="w-card w-stat"><b>3</b><span>Assessments taken</span></div>
+            <div class="w-card w-stat"><b>61.7%</b><span>Average score</span></div>
+            <div class="w-card w-stat"><b>1</b><span>Interviews completed</span></div>
+            <div class="w-card w-stat"><b>2</b><span>Coding solved</span></div>
+          </div>
+          <div class="w-grid g3">
+            <div class="w-card"><b>Take a timed test</b><span class="w-btn">Start an assessment</span></div>
+            <div class="w-card"><b>Practise an interview</b><span class="w-btn">Start an interview</span></div>
+            <div class="w-card"><b>Focus areas</b><span>Time and work · 40%</span></div>
+          </div>
+          <span class="small">Suggestion: practise Quantitative aptitude in the question bank.</span>
+        </div>
+      </div>
+    </div>
+    <div>
+      <span class="lbl">Screen pe kya hai</span>
+      <ul class="plain">
+        <li><strong>4 numbers:</strong> kitne test diye, average score, kitne interviews, kitni coding problems solve ki.</li>
+        <li><strong>3 shortcut cards:</strong> test shuru karo, interview shuru karo, aur "Focus areas" (sabse kamzor 4 topics).</li>
+        <li><strong>Suggestion line:</strong> sabse kamzor topic ki category ka Question bank link, filter pehle se laga hua.</li>
+        <li><strong>Demo AI mode</strong> ka blue alert tab dikhta hai jab AI interviewer asli model nahi, rule-based mock hai.</li>
+      </ul>
+      <div class="behind"><span class="lbl">Peeche</span><p>Do cheezein ek saath load hoti hain: analytics ka summary, aur server ka status (kaunsa AI on hai). Weak topic tabhi dikhta hai jab us topic mein kam se kam 3 answers diye hon aur accuracy 60% se kam ho.</p></div>
+    </div>
+  </div>
+  <div class="story"><b class="who">Riya</b><p>Naya account hai, isliye saare numbers 0 hain aur "Weak topics appear after you answer at least 3 questions in a topic" likha aata hai. Wo pehle apna resume upload karti hai.</p></div>
+</section>
+
+<!-- RESUMES -->
+<section id="resumes">
+  <span class="eyebrow">3 · Resumes</span>
+  <h2>Resume upload</h2>
+  <div class="url">/resumes</div>
+  <div class="cols">
+    <div>
+      <div class="screen" aria-hidden="true"><div class="bar"><i></i><i></i><i></i><span>/resumes</span></div>
+        <div class="body">
+          <div class="w-h">Resumes</div>
+          <div class="w-row"><span class="w-input">riya_cv.pdf</span><span class="w-btn">Upload</span></div>
+          <div class="w-alert info">Privacy: the PDF file itself is not stored. Only the extracted text and detected sections are kept.</div>
+          <div class="w-card"><b>riya_cv.pdf</b> <span class="w-badge ok">parsed</span>
+            <span><b>Skills:</b> SQL · Git · REST API · Python</span>
+            <span><b>Projects:</b> Library Management API</span>
+            <span><b>Education</b> · <b>Experience</b> · <b>Internships:</b> Not detected</span>
+            <span class="w-btn sec" style="width:fit-content">Delete</span></div>
+        </div>
+      </div>
+    </div>
+    <div>
+      <span class="lbl">Tum kya karte ho</span>
+      <ol class="steps">
+        <li><span>PDF chuno aur Upload dabao. Sirf PDF chalti hai, max 5 MB, aur ek user ke max 5 resumes.</span></li>
+        <li><span>Card pe sections dikhte hain: Skills, Projects, Experience, Internships, Education, Certifications. Jo nahi mila us pe "Not detected" likha aata hai.</span></li>
+        <li><span>Delete dabao toh pehle "Confirm delete" poocha jaata hai.</span></li>
+      </ol>
+      <div class="behind"><span class="lbl">Peeche</span><p>Server PDF se text nikalta hai aur headings dhundh ke sections banata hai. Scanned PDF (sirf image) se text nahi nikalta, tab "No text found" ka message aata hai. Ye resume baad mein Interviews page pe kaam aata hai.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- COMPANIES -->
+<section id="companies">
+  <span class="eyebrow">4 · Companies</span>
+  <h2>Company ka test pattern aur topic practice</h2>
+  <div class="url">/companies → /companies/tcs</div>
+  <div class="cols">
+    <div>
+      <div class="screen" aria-hidden="true"><div class="bar"><i></i><i></i><i></i><span>/companies/tcs</span></div>
+        <div class="body">
+          <div class="w-h">TCS</div>
+          <div class="w-alert warn"><b>Section pattern confirmed by an official company page</b> · Official careers site</div>
+          <div class="w-card"><b>TCS NQT: sections and topics</b>
+            <div class="w-grid g2"><span><b>Numerical Ability</b><br>Percentages · Profit and loss · Time and work …</span><span><b>Reasoning Ability</b><br>Number series · Coding-decoding …</span></div></div>
+          <div class="w-card"><b>Practise a topic</b>
+            <div class="w-row"><span class="w-input">Percentages ▾</span><span class="w-btn">Start</span><span class="w-badge">Calculated by code</span></div>
+            <span>A shop raises the price of a bag from ₹800 to ₹920 …</span>
+            <div class="w-opt">12%</div><div class="w-opt right">15% · Correct answer</div>
+            <div class="w-row"><span class="w-btn">Check answer</span><span class="w-badge ok">Correct</span></div></div>
+          <div class="w-grid g2"><div class="w-card"><b>Practice tests</b><span>TCS NQT practice <span class="w-btn">Start</span></span></div>
+            <div class="w-card"><b>Question coverage</b><span class="w-btn sec">Browse questions</span><span class="w-btn sec">Company-style interview</span></div></div>
+        </div>
+      </div>
+    </div>
+    <div>
+      <span class="lbl">Screen pe kya hai, upar se neeche</span>
+      <ol class="steps">
+        <li><span><strong>/companies</strong> pe saari companies ke cards (TCS, Infosys, Accenture, Amazon...). Ek pe click karo.</span></li>
+        <li><span><strong>Pattern alert:</strong> pattern company ke official page se confirm hai ya sirf "Practice pattern, not an official test".</span></li>
+        <li><span><strong>Sections aur topics:</strong> har topic ek link hai jo Question bank kholta hai, us company aur topic ka filter pehle se laga hua.</span></li>
+        <li><span><strong>Practise a topic:</strong> topic chuno, Start dabao. Ek baar mein ek sawaal aata hai. Maths topics pe har baar <em>bilkul naya</em> sawaal banta hai. Baaki topics pe wo sawaal aata hai jo tumne abhi tak nahi dekha ("12 of 30 not seen yet").</span></li>
+        <li><span><strong>Where this pattern comes from:</strong> public sources ki list, "Official / Multiple reports / Single report" badge ke saath.</span></li>
+        <li><span><strong>Practice tests</strong> ka Start seedha timed test kholta hai. <strong>Company-style interview</strong> 5 sawaalon ka interview shuru karta hai.</span></li>
+      </ol>
+    </div>
+  </div>
+  <div class="story"><b class="who">Riya</b><p>TCS page pe "Percentages" chun ke Start dabati hai. ₹800 → ₹920 wale sawaal pe 15% chunti hai, "Check answer" dabati hai aur green "Correct" ke saath explanation aata hai: "Increase = 120. 120/800 × 100 = 15%". "Next question" dabane pe naye numbers ke saath naya sawaal aata hai.</p></div>
+</section>
+
+<!-- QUESTIONS -->
+<section id="questions">
+  <span class="eyebrow">5 · Question bank</span>
+  <h2>Search karo, khud solve karo, phir answer dekho</h2>
+  <div class="url">/questions</div>
+  <div class="cols">
+    <div>
+      <div class="screen" aria-hidden="true"><div class="bar"><i></i><i></i><i></i><span>/questions?category=quantitative_aptitude</span></div>
+        <div class="body">
+          <div class="w-grid g4"><span class="w-input">simple interest</span><span class="w-input">Category ▾</span><span class="w-input">Difficulty ▾</span><span class="w-input">Company ▾</span></div>
+          <span class="small">4 questions</span>
+          <div class="w-card">
+            <div class="w-row"><span class="w-badge pri">Quantitative</span><span class="w-badge">Simple interest</span><span class="w-badge">easy</span><span class="w-badge">TCS practice</span></div>
+            <span>₹5,000 at 8% p.a. simple interest for 3 years. Interest?</span>
+            <div class="w-opt right">₹1,200 · Correct answer</div><div class="w-opt sel">₹1,000</div>
+            <div class="w-row"><span class="w-btn">Check answer</span><span class="w-badge bad">Incorrect</span></div>
+            <span class="small">SI = 5000 × 8 × 3 / 100 = 1200</span>
+            <span class="small">Calculated by code · Pattern based on: TCS iON … · Report a wrong answer</span>
+          </div>
+          <div class="w-row"><span class="w-btn sec">Previous</span><span class="small">Page 1 of 1</span><span class="w-btn sec">Next</span></div>
+        </div>
+      </div>
+    </div>
+    <div>
+      <span class="lbl">Tum kya karte ho</span>
+      <ol class="steps">
+        <li><span>Upar search box aur filters: Category, Difficulty, Company, Type (Multiple choice / Numeric / Interview-open). Filter badlo toh list turant update hoti hai aur page 1 pe aa jaati hai. Ek page pe 10 sawaal.</span></li>
+        <li><span>MCQ pe option chuno, ya numeric mein number likho, phir <strong>Check answer</strong>. Green "Correct" ya red "Incorrect", saath mein sahi option aur explanation.</span></li>
+        <li><span>Atak gaye? <strong>Hint</strong> dabao. Hint mein answer kabhi nahi hota, sirf pehla step.</span></li>
+        <li><span><strong>Answer pehle nahi dekh sakte.</strong> MCQ/numeric ka answer tabhi khulta hai jab tum apna answer check kar lo. Interview wale (subjective) sawaalon pe "Show key points" button hota hai.</span></li>
+        <li><span>Har card ke neeche likha hota hai ki answer kaise check hua: "Calculated by code", "Verified by running code", "Matches published source" ya "Checked by AI". Saath mein "Report a wrong answer" bhi.</span></li>
+      </ol>
+      <div class="behind"><span class="lbl">Ek khaas baat</span><p>Har student ko options <strong>apne alag order</strong> mein dikhte hain, aur wo order hamesha same rehta hai. Isliye "answer B hai" share karna kaam nahi karta.</p></div>
+    </div>
+  </div>
+  <div class="story"><b class="who">Riya</b><p>"simple interest" search karti hai, Hint leti hai ("SI = P × R × T / 100 ..."), phir galti se ₹1,000 chun leti hai. Red "Incorrect" aata hai, ₹1,200 pe "Correct answer" badge lagta hai aur calculation dikhti hai.</p></div>
+</section>
+
+<!-- ASSESSMENTS -->
+<section id="assessments">
+  <span class="eyebrow">6 · Assessments</span>
+  <h2>Timed test: asli exam jaisa</h2>
+  <div class="url">/assessments → /assessments/101</div>
+  <div class="cols">
+    <div>
+      <span class="lbl">/assessments pe teen hisse</span>
+      <ul class="plain">
+        <li><strong>Practice sets:</strong> ready tests (jaise TCS NQT practice). Har card pe questions, total time, sections, aur negative marking ka rule. Kai tests mein negative marking random hoti hai: har attempt mein ya toh nahi hogi, ya −0.25 per galat answer. Test start hote hi pata chal jaata hai.</li>
+        <li><strong>Custom drill:</strong> apna test banao. Section, questions (1–30), minutes (1–120), aur negative marks (None, −0.25, −0.33, −1) chuno.</li>
+        <li><strong>History:</strong> purane tests ki table. Chal raha test ho toh "Resume", khatam ho chuka ho toh "Review".</li>
+      </ul>
+    </div>
+    <div>
+      <div class="screen" aria-hidden="true"><div class="bar"><i></i><i></i><i></i><span>/assessments/101</span></div>
+        <div class="body">
+          <div class="w-row" style="justify-content:space-between"><div><div class="w-h">TCS NQT practice</div><span class="small">+1 correct, −0.25 wrong, 0 unanswered</span></div>
+            <div class="w-row"><div class="w-card"><span class="small">Section</span><span class="timer">31:42</span></div><div class="w-card"><span class="small">Total</span><span class="timer">1:21:42</span></div></div></div>
+          <div class="w-row"><span class="w-badge pri">Numerical Ability · 7/20</span><span class="w-badge">Reasoning Ability · locked</span></div>
+          <div class="w-grid" style="grid-template-columns:1.6fr 1fr">
+            <div class="w-card"><span class="small">Question 8 of 20 · Time and work</span><span>A can finish a job in 12 days and B in 18 days …</span>
+              <div class="w-opt">6.2 days</div><div class="w-opt sel">7.2 days</div><div class="w-opt">8 days</div>
+              <div class="w-row"><span class="w-btn sec">Previous</span><span class="w-btn sec">Next</span><span class="w-btn sec">Mark for review</span><span class="w-btn sec">Clear</span></div></div>
+            <div class="w-card"><b>Numerical Ability</b>
+              <div class="nav-cells"><span class="a">1</span><span class="a">2</span><span class="a">3</span><span class="r">4</span><span class="a">5</span><span class="a">6</span><span class="a">7</span><span class="c">8</span><span>9</span><span>10</span></div>
+              <span class="small">Green: answered · Amber: review</span>
+              <span class="w-btn sec">Finish section</span><span class="w-btn">Submit test</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="cols">
+    <div>
+      <span class="lbl">Test ke andar tum kya karte ho</span>
+      <ol class="steps">
+        <li><span>Upar do timer: <strong>Section</strong> aur <strong>Total</strong>. Aakhri minute mein timer laal ho jaata hai.</span></li>
+        <li><span>Option pe click karte hi answer turant <strong>save</strong> ho jaata hai, koi alag Save button nahi. Numeric mein Save dabana padta hai.</span></li>
+        <li><span>Right side ke grid se kisi bhi sawaal pe jao. Green matlab answered, amber matlab "Mark for review".</span></li>
+        <li><span><strong>Finish section</strong> dabaoge toh poochega: "You cannot return to this section after finishing it. Continue?" Ek baar section khatam hua toh wapas nahi ja sakte.</span></li>
+        <li><span><strong>Submit test</strong> pe poochega: "Unanswered questions score 0." Yes dabate hi Result page khulta hai.</span></li>
+      </ol>
+    </div>
+    <div class="behind"><span class="lbl">Timer kaise kaam karta hai (sabse important)</span>
+      <ul>
+        <li>Asli timer <strong>server pe</strong> chalta hai. Browser ka countdown sirf dikhane ke liye hai.</li>
+        <li>Tab band karo, internet jaaye ya laptop so jaaye, time phir bhi chalta rehta hai.</li>
+        <li>Section ka time khatam hote hi page server se naya status leta hai. Server khud agla section shuru kar deta hai aur message aata hai: "Numerical Ability has ended. Now on Reasoning Ability."</li>
+        <li>Total time khatam hua toh test <strong>apne aap submit</strong> ho jaata hai, aur Result pe "Auto-submitted when time ran out" likha aata hai.</li>
+        <li>Har sawaal pe kitna time laga, ye bhi server note karta hai. Result mein topic-wise time dikhta hai.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="story"><b class="who">Riya</b><p>TCS NQT practice start karti hai. Is attempt mein −0.25 negative marking on hai. Sawaal 4 ko "Mark for review" karti hai. Beech mein tab band ho jaata hai. 10 minute baad wapas aati hai toh timer 10 minute aage chal chuka hota hai. Numerical ka time khatam hote hi Reasoning apne aap shuru ho jaata hai.</p></div>
+</section>
+
+<!-- RESULT -->
+<section id="result">
+  <span class="eyebrow">7 · Test result</span>
+  <h2>Result aur review</h2>
+  <div class="url">/assessments/101/result</div>
+  <div class="cols">
+    <div>
+      <div class="screen" aria-hidden="true"><div class="bar"><i></i><i></i><i></i><span>/assessments/101/result</span></div>
+        <div class="body">
+          <div class="w-row"><div class="w-h">24.5 / 40 · 61.2%</div><span class="w-badge">Submitted</span></div>
+          <div class="w-grid g3"><div class="w-card w-stat"><b>27</b><span>Correct</span></div><div class="w-card w-stat"><b>10</b><span>Wrong</span></div><div class="w-card w-stat"><b>3</b><span>Unanswered</span></div></div>
+          <div class="w-card"><b>By topic</b><span>Percentages · 80% · 2m 10s</span><span>Time and work · <b style="color:var(--bad)">40%</b> · 5m 12s</span></div>
+          <div class="w-card"><b>Review answers</b><div class="w-row"><span class="w-btn sec">Wrong</span><span class="w-btn sec">Unanswered</span><span class="w-btn sec">Correct</span></div>
+            <div class="w-opt sel">7.2 days · your answer</div><div class="w-opt right">7.5 days (correct answer)</div><span class="small">Fresh variant generated for this attempt · Report a wrong answer</span></div>
+        </div>
+      </div>
+    </div>
+    <div>
+      <span class="lbl">Screen pe kya hai</span>
+      <ul class="plain">
+        <li><strong>Score:</strong> +1 har sahi, −0.25 har galat, khaali pe 0. Is example mein 27 − 10 × 0.25 = <strong>24.5</strong>.</li>
+        <li><strong>By section</strong> aur <strong>By topic:</strong> har topic ki accuracy aur kitna time laga.</li>
+        <li><strong>Review answers:</strong> Wrong / Unanswered / Correct ka filter. Har sawaal pe "your answer", "correct answer" aur explanation.</li>
+        <li>Answer galat lage toh wahin se <strong>Report a wrong answer</strong>. Report sirf submit ke baad kar sakte ho.</li>
+      </ul>
+      <div class="behind"><span class="lbl">Peeche</span><p>Scoring pure Python karta hai, AI nahi. Test start hote waqt har sawaal ki copy (snapshot) save hoti hai. Isliye baad mein sawaal edit ho tab bhi tumhara purana result nahi badalta. Agar admin galat answer key theek kare, toh tumhara score dobara calculate hota hai aur notification aati hai.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- CODING -->
+<section id="coding">
+  <span class="eyebrow">8 · Coding</span>
+  <h2>Coding practice</h2>
+  <div class="url">/coding → /coding/reverse-words</div>
+  <div class="cols">
+    <div>
+      <div class="screen" aria-hidden="true"><div class="bar"><i></i><i></i><i></i><span>/coding/reverse-words</span></div>
+        <div class="body">
+          <div class="w-grid g2">
+            <div class="w-card"><b>Reverse the Words</b><div class="w-row"><span class="w-badge">Strings</span><span class="w-badge">easy</span></div>
+              <span>Given a line of text, print its words in reverse order…</span>
+              <span class="small">Sample input 1: hello world → world hello</span>
+              <span class="small">3 hidden tests are used on submit.</span></div>
+            <div class="w-card"><div class="w-row"><span class="w-input">Python 3 ▾</span><span class="small">☐ Plain text editor</span></div>
+              <div class="code">s = input()
+print(' '.join(s.split(' ')[::-1]))</div>
+              <div class="w-row"><span class="w-btn sec">Run</span><span class="w-btn">Submit</span><span class="w-btn sec">Hint &amp; complexity</span></div>
+              <span class="small">wrong answer · 3/5 tests passed</span>
+              <span class="small" style="color:var(--bad)">Test 4 (hidden): wrong answer</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div>
+      <span class="lbl">Tum kya karte ho</span>
+      <ol class="steps">
+        <li><span><strong>/coding</strong> pe problems ki list, topic aur difficulty ke saath. Jo solve ho chuki hai us pe green "Solved".</span></li>
+        <li><span>Problem kholo. Left mein sawaal, input/output format, constraints aur sample tests. Right mein code editor (Monaco, VS Code jaisa).</span></li>
+        <li><span>Language chuno: Python 3, C, C++ ya Java. Starter code pehle se bhara hota hai. Tumhara code browser mein <strong>apne aap save</strong> hota rehta hai, toh page reload karne pe bhi nahi jaata. "Reset code" se starter code wapas aata hai.</span></li>
+        <li><span><strong>Run:</strong> sirf sample tests pe chalata hai, ya "Run with custom input" se apna input do. <strong>Submit:</strong> saare tests chalata hai, hidden bhi. Hidden test ka input kabhi nahi dikhta, sirf pass/fail.</span></li>
+        <li><span><strong>Hint &amp; complexity:</strong> ek chhota hint (poora solution nahi) aur andaaza ki code O(n) hai ya O(n²).</span></li>
+      </ol>
+      <div class="behind"><span class="lbl">Peeche</span><p>Code ek alag sandbox <strong>Judge0</strong> mein chalta hai, website ke server pe kabhi nahi. Judge0 setup nahi hai toh peela alert aata hai ("Code execution is unavailable") aur Run/Submit button band rehte hain. Problem padh aur code likh tab bhi sakte ho.</p></div>
+    </div>
+  </div>
+  <div class="story"><b class="who">Riya</b><p>"Reverse the Words" submit karti hai. 3/5 pass hote hain: hidden test 4 fail hua kyunki input mein extra spaces the. Hint aata hai: "watch for extra spaces and empty input". Wo <code>split(' ')</code> ki jagah <code>split()</code> likhti hai, dobara submit karti hai, 5/5 aata hai, aur list mein "Solved" lag jaata hai.</p></div>
+</section>
+
+<!-- INTERVIEWS -->
+<section id="interviews">
+  <span class="eyebrow">9 · Interviews</span>
+  <h2>AI mock interview</h2>
+  <div class="url">/interviews → /interviews/55</div>
+  <div class="cols">
+    <div>
+      <span class="lbl">Setup form (/interviews)</span>
+      <ul class="plain">
+        <li><strong>Interview type:</strong> Technical, HR, Behavioural, Managerial, Resume-based, Project deep-dive, Company-specific, Combined.</li>
+        <li><strong>Mode:</strong> Practice (har answer ke baad feedback) ya Realistic (feedback sirf end mein, kam follow-ups).</li>
+        <li><strong>Difficulty, Target role</strong> (default "Software Engineer"), <strong>Main questions</strong> (1–15).</li>
+        <li><strong>Answer by:</strong> Typing, Voice (typing bhi chalegi), ya Video call (camera + voice).</li>
+        <li>Resume-based aur Project ke liye resume chuno. Resume nahi hai toh form "Upload a resume on the Resumes page first" bolta hai.</li>
+        <li><strong>Consent checkboxes:</strong> mic ke liye (sirf transcript save hota hai, audio nahi) aur camera ke liye (analysis sirf browser mein hota hai). Voice/Video mein consent ke bina Start button band rehta hai.</li>
+        <li>Neeche <strong>Past interviews</strong>: "Continue" ya "View report".</li>
+      </ul>
+    </div>
+    <div>
+      <div class="screen" aria-hidden="true"><div class="bar"><i></i><i></i><i></i><span>/interviews/55</span></div>
+        <div class="body">
+          <div class="w-row" style="justify-content:space-between"><b>AI Interviewer</b><div class="w-row"><span class="w-badge">Demo AI</span><span class="w-badge pri">Q 1 of 3</span></div></div>
+          <div class="chat">
+            <div class="q"><span class="small">New question · DBMS</span><br>What is the difference between INNER JOIN, LEFT JOIN, RIGHT JOIN and FULL OUTER JOIN?</div>
+            <div class="a">LEFT JOIN keeps all rows of the left table…</div>
+            <div class="w-card"><b>Feedback on your last answer</b><span>What worked: Stayed on the topic.</span><span>To improve: Support your answer with a specific example.</span></div>
+            <div class="q"><span class="small">Follow-up question</span><br>Could you expand on that with a specific example from your own experience or a project?</div>
+          </div>
+          <span class="w-input">Type your answer. Structure it: direct answer, reasoning, then an example.</span>
+          <div class="w-row"><span class="w-btn">Submit answer</span><span class="w-btn sec">Skip</span><span class="w-btn sec">🔊 Read aloud</span><span class="w-btn sec">End interview</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="cols">
+    <div>
+      <span class="lbl">Interview room mein kya hota hai</span>
+      <ol class="steps">
+        <li><span>Ek baar mein <strong>ek sawaal</strong>. Label dikhta hai: "New question" ya "Follow-up question", aur source (bank ka sawaal ya generated follow-up).</span></li>
+        <li><span><strong>Read aloud:</strong> browser ki apni awaaz (text-to-speech) sawaal bol ke sunati hai. Mute ya "Repeat the question" bhi kar sakte ho.</span></li>
+        <li><span>Answer type karo, ya <strong>Voice</strong> mein record karo. Recording text ban ke box mein aati hai, aur bhejne se pehle tum use theek kar sakte ho. Network chala jaaye toh typed answer delete nahi hota, retry kar sakte ho.</span></li>
+        <li><span>Practice mode mein turant <strong>feedback card</strong>: "What worked" aur "To improve".</span></li>
+        <li><span>Answer chhota ya adhoora ho toh <strong>follow-up</strong> aata hai (practice mein max 2), warna agla main sawaal. Main sawaal poore hote hi report khul jaati hai.</span></li>
+        <li><span><strong>Video call layout:</strong> Google Meet jaisa. Interviewer tile, tumhara camera tile, call timer, captions, aur buttons (camera on/off, mute, focus reminders, end call).</span></li>
+      </ol>
+    </div>
+    <div class="behind"><span class="lbl">Camera ke baare mein</span>
+      <ul>
+        <li>Face detection (MediaPipe) <strong>sirf tumhare browser mein</strong> chalta hai. Video ya photo kahin nahi jaati, sirf summary numbers save hote hain (face kitni der dikha, lighting, kitni baar door dekha).</li>
+        <li>Agar tum kuch second tak door dekho, frame se bahar jao, ya koi aur dikhe, toh bol ke reminder aata hai: "Please focus on the screen." Ise band bhi kar sakte ho.</li>
+        <li>Ye kabhi kisi <strong>score mein nahi judta</strong>, aur emotion ya cheating judge nahi karta.</li>
+        <li>Pehla sawaal kaise chuna jaata hai (RAG), uski detail: <a href="https://claude.ai/artifact/7ziiXMQPYqRazVmjhbNhdM">PrepForge RAG walkthrough</a>.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="story"><b class="who">Riya</b><p>Technical, Practice, 3 sawaal, Typing chunti hai. Pehla sawaal JOINs pe aata hai. Wo do line ka answer deti hai. Feedback aata hai "Support your answer with a specific example", aur follow-up poochta hai ki apne project se example do. Wo apne Library Management API ka example deti hai, aur phir agla main sawaal aata hai.</p></div>
+</section>
+
+<!-- REPORT -->
+<section id="report">
+  <span class="eyebrow">10 · Interview report</span>
+  <h2>Interview ke baad report</h2>
+  <div class="url">/interviews/55/report</div>
+  <div class="cols">
+    <div>
+      <span class="lbl">Report ke 4 alag hisse</span>
+      <ol class="steps">
+        <li><span><strong>Answer feedback:</strong> Practice score (rubric ka average, 1–5), har dimension ka average (relevance, correctness, depth, structure, clarity, examples), aur har sawaal ki Strengths / Improve.</span></li>
+        <li><span><strong>Improvement plan:</strong> aage kya practice karna hai.</span></li>
+        <li><span><strong>Communication observations:</strong> voice answers ho toh bolne ki speed (WPM) aur filler words. Sirf jaankari ke liye, iska score nahi banta.</span></li>
+        <li><span><strong>Camera setup observations:</strong> lighting aur framing. Camera use nahi kiya toh "No camera check was used." Ye bhi kabhi score nahi hota.</span></li>
+      </ol>
+    </div>
+    <div class="behind"><span class="lbl">Dhyan rakho</span><p>Har jagah likha hota hai ki ye <strong>AI practice feedback</strong> hai: galat bhi ho sakta hai, aur naukri milegi ya nahi ye nahi batata. Report se "New interview" ya "Delete" bhi kar sakte ho.</p></div>
+  </div>
+</section>
+
+<!-- ANALYTICS -->
+<section id="analytics">
+  <span class="eyebrow">11 · Analytics</span>
+  <h2>Progress over time</h2>
+  <div class="url">/analytics</div>
+  <div class="cols">
+    <div>
+      <div class="screen" aria-hidden="true"><div class="bar"><i></i><i></i><i></i><span>/analytics</span></div>
+        <div class="body">
+          <div class="w-row" style="justify-content:space-between"><div class="w-h">Analytics</div><span class="small">☐ Show as tables</span></div>
+          <b>Objective assessment results</b>
+          <div class="w-grid g2"><div class="w-card"><span class="small">Score per test (%)</span><div class="bars"><span style="height:55%"></span><span style="height:62%"></span><span style="height:68%"></span></div></div>
+            <div class="w-card"><span class="small">Weak topics</span><span>Time and work · 40%</span><span>Syllogism · 50%</span></div></div>
+          <b>Interview practice feedback</b>
+          <div class="w-card"><span class="small">Practice score per interview (1–5)</span><div class="bars"><span style="height:68%"></span></div></div>
+          <span class="small">Camera observations are never included in analytics or scores.</span>
+        </div>
+      </div>
+    </div>
+    <div>
+      <span class="lbl">Screen pe kya hai</span>
+      <ul class="plain">
+        <li>Upar numbers: Completed tests, Average score, Coding problems solved.</li>
+        <li><strong>Objective assessment results:</strong> Score per test (%), Accuracy by section, "Topic accuracy and time" table, aur Weak topics.</li>
+        <li><strong>Interview practice feedback:</strong> har interview ka practice score aur rubric averages. Ye test scores se <strong>bilkul alag</strong> rakha gaya hai, kyunki ek Python ka exact score hai aur doosra AI ka andaaza.</li>
+        <li><strong>Show as tables:</strong> charts ki jagah tables, jo screen reader ke liye ya exact numbers dekhne ke liye kaam aata hai.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="story"><b class="who">Riya</b><p>3 tests ke baad "Time and work" 40% pe weak topic mein dikhta hai. Wo Question bank mein jaake Time and work filter lagati hai aur practice karti hai.</p></div>
+</section>
+
+<!-- NOTIFICATIONS -->
+<section id="notifications">
+  <span class="eyebrow">12 · Report a wrong answer + notifications</span>
+  <h2>Galat answer key report karna</h2>
+  <div class="cols">
+    <div>
+      <ol class="steps">
+        <li><span>Question bank, topic practice ya test result mein <strong>"Report a wrong answer"</strong> dabao.</span></li>
+        <li><span>Form: "What is wrong?" (zaroori) aur "Correct answer (optional)". <strong>Send report</strong>.</span></li>
+        <li><span>Message aata hai: "Thanks! An admin will review this question. You'll get a notification when it's resolved."</span></li>
+        <li><span>Admin decide karta hai, aur left menu ki <strong>bell</strong> pe number aa jaata hai. Example: "We corrected the answer to question #12 and updated your past scores."</span></li>
+      </ol>
+    </div>
+    <div class="behind"><span class="lbl">Peeche</span><p>3 alag students ek sawaal report karein toh wo sawaal sabse apne aap chhup jaata hai, jab tak admin check na kare. Admin answer theek kare toh jin students ne wo sawaal diya tha, sabka score dobara calculate hota hai.</p></div>
+  </div>
+</section>
+
+<!-- SETTINGS -->
+<section id="settings">
+  <span class="eyebrow">13 · Settings</span>
+  <h2>Profile aur data</h2>
+  <div class="url">/settings</div>
+  <ul class="plain">
+    <li><strong>Profile:</strong> naam badlo ("Name updated.").</li>
+    <li><strong>Change password:</strong> purana aur naya password, kam se kam 8 characters, letters aur numbers.</li>
+    <li><strong>Platform integrations:</strong> server pe kya configured hai. "Mock" matlab built-in rule-based version (AI interviewer, embeddings, speech-to-text, code sandbox).</li>
+    <li><strong>Your data:</strong> account delete. Saath mein saare tests, interviews, resumes aur coding submissions bhi delete ho jaate hain.</li>
+  </ul>
+</section>
+
+<!-- ADMIN -->
+<section id="admin">
+  <span class="eyebrow">14 · Admin (sirf admin ko dikhta hai)</span>
+  <h2>Admin panel</h2>
+  <div class="url">/admin</div>
+  <p>Normal student ko yahan "Administrator access required" dikhta hai. Admin ke liye 4 panels hain:</p>
+  <div class="cols">
+    <div class="behind"><h3>Generate company-style questions</h3><p>Company, topic, difficulty aur "How many" chuno, phir Generate. Progress live dikhta hai ("Generating..."). Har question ke saath batata hai ki answer kaise check hua. Neeche "Review saved questions" mein Approve ya "Reject (hide)". Maths topics bina AI ke bhi chalte hain. AI topics ke liye NVIDIA key chahiye, warna "AI topics are disabled" aata hai.</p></div>
+    <div class="behind"><h3>Reported questions</h3><p>Students ke reports ki queue, sabse zyada reports wale sabse upar. "Hidden from students" aur "Published sources disagree" jaise tags. Teen actions: <strong>Save corrected key</strong> (fix), <strong>Answer is correct</strong> (dismiss), <strong>Remove question</strong>. Reporters ke liye note bhi likh sakte ho.</p></div>
+    <div class="behind"><h3>Add a question</h3><p>Form: Question, Type (MCQ / Numeric / Subjective), Options (har line ek option), Correct option number ya Answer + Tolerance, Explanation / key points, Category, Topic, Difficulty, Company, Source type. "Authentic" chuno toh Source URL zaroori hai, aur kabhi ye claim nahi karna ki ye sawaal asli exam mein aaya tha.</p></div>
+    <div class="behind"><h3>Vector index</h3><p>Search index ki status (kitne questions index hue) aur <strong>Rebuild index</strong> button. Ye interview ke sawaal dhundhne wala search hai.</p></div>
+  </div>
+</section>
+
+<section>
+  <span class="eyebrow">Yaad rakhne layak</span>
+  <h2>Poori website ke 5 rules</h2>
+  <div class="cols">
+    <div class="behind"><h3>Scoring AI nahi karta</h3><p>Test scores, timers, weak topics aur interview ka "aage kya hoga" sab simple Python rules hain. AI sirf interview ke sawaal ka wording aur feedback likhta hai.</p></div>
+    <div class="behind"><h3>Answer ke liye pehle koshish</h3><p>MCQ ka answer apna answer check karne ke baad hi khulta hai. Hint mein answer kabhi nahi hota.</p></div>
+    <div class="behind"><h3>Har student ka alag paper</h3><p>Maths ke sawaal har baar naye bante hain, options ka order har student ka alag hota hai, aur pehle na dekhe gaye sawaal pehle aate hain.</p></div>
+    <div class="behind"><h3>Privacy</h3><p>Resume ki PDF save nahi hoti. Camera analysis browser mein hi hota hai. Audio save nahi hota, sirf text.</p></div>
+  </div>
+  <div class="behind"><h3>Imaandaari ke labels</h3><p>Har jagah likha hai: "Practice questions are original... Not actual past questions", "Practice pattern, not an official test", aur "AI practice feedback... does not predict hiring outcomes".</p></div>
+</section>
+
+</div>

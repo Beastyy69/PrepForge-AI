@@ -83,7 +83,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
       </motion.div>
       </div>
       {/* Right side: company logos background, NVIDIA first (sirf bade screen pe) */}
-      <aside className="relative isolate hidden items-start justify-center overflow-hidden border-l border-border px-10 pt-16 lg:flex">
+      <aside className="relative isolate hidden items-end justify-center overflow-hidden border-l border-border px-10 pb-24 lg:flex">
         <CinematicBackground />
         <p className="max-w-md text-center text-sm text-[#c9c3b8]/80">
           Practise like the real thing: timed tests, AI interviews and progress you can see.

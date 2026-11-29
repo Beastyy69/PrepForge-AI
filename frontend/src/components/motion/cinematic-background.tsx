@@ -2,7 +2,7 @@
 
 // Landing/auth background: a slow, cinematic "loading screen" sequence (original design; GTA V only as mood reference).
 // One SCENES array is the single source of truth: logo/photo, accent, caption, duration, camera move and backdrop all
-// change together. Logos are shown BIG and CENTERED; Amazon and NVIDIA use a centered photo "art panel".
+// change together. Logos are shown BIG and CENTERED; Amazon and NVIDIA use a full-screen photo.
 // NVIDIA (keynote photo) opens the sequence as the long hero scene (13 s); the other companies follow.
 //
 // Assets (see public/brand-logos/ATTRIBUTION.md):
@@ -18,7 +18,7 @@ import { useEffect, useState } from "react";
 
 type Backdrop = "streaks" | "arcs" | "gpu";
 type Move = { from: TargetAndTransition; to: TargetAndTransition };
-type Asset = { src: string; w: number; h: number; shiftX?: string }; // shiftX: nudge a photo so its subject sits in the gap between hero text and card
+type Asset = { src: string; w: number; h: number };
 
 type Scene = {
   id: string;
@@ -41,7 +41,7 @@ const logo = (id: string, w: number, h: number): Asset => ({ src: `/brand-logos/
 
 export const SCENES: Scene[] = [
   {
-    id: "nvidia", name: "NVIDIA", logo: logo("nvidia", 951, 176), photo: { src: "/people/nvidia-keynote.webp", w: 735, h: 490, shiftX: "-9%" },
+    id: "nvidia", name: "NVIDIA", logo: logo("nvidia", 951, 176), photo: { src: "/people/nvidia-keynote.webp", w: 735, h: 490 },
     caption: "AI features powered through NVIDIA services", accent: "hsl(84 30% 42%)", seconds: 13,
     move: { from: { scale: 1.1, x: "1.5%" }, to: { scale: 1.0, x: "-1.5%" } }, backdrop: "gpu",
   },
@@ -190,21 +190,19 @@ function BigLogo({ scene }: { scene: Scene }) {
   );
 }
 
-// Centered photo "art panel" with feathered edges, slightly graded to sit in the scene.
+// Full-screen photo: covers the whole background (slightly oversized so the slow camera move never shows an
+// edge), graded darker so the page content stays readable. The film vignette on top softens the edges.
 function PhotoPanel({ scene, photo }: { scene: Scene; photo: Asset }) {
   return (
-    <div className="relative w-[min(94vw,1000px)] max-w-full" style={{ aspectRatio: `${photo.w} / ${photo.h}`, translate: photo.shiftX ? `${photo.shiftX} 0` : undefined }}>
+    <div className="absolute -inset-[6%]">
       <Image
         src={photo.src}
         alt=""
         fill
-        sizes="(min-width: 1024px) 1000px, 94vw"
+        priority={scene.id === SCENES[0].id}
+        sizes="100vw"
         className="object-cover"
-        style={{
-          filter: "brightness(0.6) contrast(1.04) saturate(0.9)",
-          maskImage: "radial-gradient(ellipse 72% 70% at 50% 48%, black 55%, transparent 100%)",
-          WebkitMaskImage: "radial-gradient(ellipse 72% 70% at 50% 48%, black 55%, transparent 100%)",
-        }}
+        style={{ objectPosition: "62% 30%", filter: "brightness(0.55) contrast(1.05) saturate(0.9)" }}
       />
       {/* muted brand-colour edge light */}
       <div

@@ -10,7 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import AssessmentTemplate, Company, PatternSource
-from app.seed.pattern_sources_data import ACCESSED, NEW_COMPANIES, PATTERNS
+from app.seed.pattern_sources_data import ACCESSED, NEW_COMPANIES, PATTERNS, TOPICS_ACCESSED
 
 RESEARCH_VERSION = ACCESSED.isoformat()
 PRACTICE_QUESTIONS_PER_SECTION = 5
@@ -32,8 +32,16 @@ def practice_sections(pattern: dict) -> list[dict]:
     return out
 
 
+def source_observed(pattern: dict, s: dict) -> dict:
+    """observed JSON for a pattern_sources row: section facts + the topics this page names."""
+    section = next((x for x in pattern["sections"] if x["name"] == s["section"]), None)
+    base = dict(section["observed"]) if section else {"test_name": pattern["test_name"]}
+    return {**base, "documented_topics": list(s["topics"])}
+
+
 def seed_patterns(db: Session) -> dict[str, int]:
-    added = {"companies": 0, "pattern_sources": 0, "topic_maps_updated": 0, "templates": 0}
+    added = {"companies": 0, "pattern_sources": 0, "pattern_sources_updated": 0, "topic_maps_updated": 0,
+             "templates": 0}
     for slug, pattern in PATTERNS.items():
         company = db.scalar(select(Company).where(Company.slug == slug))
         if company is None:
@@ -62,15 +70,23 @@ def seed_patterns(db: Session) -> dict[str, int]:
             )
             added["topic_maps_updated"] += 1
 
-        existing = {(p.source_url, p.topic) for p in db.scalars(select(PatternSource).where(PatternSource.company_id == company.id))}
+        existing = {(p.source_url, p.topic): p
+                    for p in db.scalars(select(PatternSource).where(PatternSource.company_id == company.id))}
         for s in pattern["sources"]:
-            if (s["url"], s["topic"]) in existing:
+            observed = source_observed(pattern, s)
+            row = existing.get((s["url"], s["topic"]))
+            if row is not None:
+                # Pehle se hai: sirf documented topics (aur unki date) refresh karo, baaki admin edits na chhedo.
+                if (row.observed or {}).get("documented_topics") != observed["documented_topics"]:
+                    row.observed = {**(row.observed or {}), "documented_topics": observed["documented_topics"]}
+                    if s["topics"]:
+                        row.date_accessed = TOPICS_ACCESSED
+                    added["pattern_sources_updated"] += 1
                 continue
-            section = next((x for x in pattern["sections"] if x["name"] == s["section"]), None)
             db.add(PatternSource(
                 company_id=company.id, topic=s["topic"], section=s["section"], source_url=s["url"],
-                source_title=s["title"], date_accessed=ACCESSED, summary=s["summary"], confidence=s["confidence"],
-                observed=section["observed"] if section else {"test_name": pattern["test_name"]},
+                source_title=s["title"], date_accessed=s["accessed"], summary=s["summary"], confidence=s["confidence"],
+                observed=observed,
             ))
             added["pattern_sources"] += 1
 

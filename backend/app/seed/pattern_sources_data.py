@@ -34,8 +34,9 @@ def sec(name, category, topics, num_questions=None, duration_minutes=None, fmt=N
     return {"name": name, "category": category, "topics": topics, "observed": observed}
 
 
-def src(url, title, confidence, summary, topic=None, section=None):
-    return {"url": url, "title": title, "confidence": confidence, "summary": summary, "topic": topic, "section": section}
+def src(url, title, confidence, summary, topic=None, section=None, accessed=None):
+    return {"url": url, "title": title, "confidence": confidence, "summary": summary, "topic": topic, "section": section,
+            "accessed": accessed or ACCESSED, "topics": []}
 
 
 MCQ4 = "multiple choice, 4 options, one correct"
@@ -394,6 +395,140 @@ PATTERNS = {
         ],
     },
 }
+
+# ---------------------------------------------------------------- documented topics (29 Nov 2026)
+# Har source page dobara padh ke dekha ki woh KAUNSE topics naam se list karta hai. Sirf wahi topics yahan hain
+# (company ke topic map ke naam me). Jo page nahi khula (HTTP 403 / domain nahi mila) uski list khaali hai.
+# Authentic auto-generation sirf un topics pe chalta hai jinhe koi official / multiple_reports source list kare.
+TOPICS_ACCESSED = date(2026, 11, 29)
+
+DOCUMENTED_TOPICS = {
+    # TCS
+    "https://www.tcsion.com/hub/national-qualifier-test/cognitive-ability/": [
+        "Number system", "Elementary statistics", "Data interpretation", "Reading comprehension"],
+    "https://prepinsta.com/tcs-nqt/syllabus/": [
+        "Number system", "LCM and HCF", "Ages", "Mixtures and alligations", "Averages", "Percentages",
+        "Permutations and combinations", "Probability", "Profit and loss", "Ratio and proportion",
+        "Time, speed and distance", "Time and work", "Data interpretation", "Elementary statistics", "Number series",
+        "Seating arrangement", "Blood relations", "Direction sense", "Syllogism", "Sentence completion"],
+    "https://www.faceprep.in/article/tcs-exam-pattern/": [
+        "Percentages", "Profit and loss", "Time and work", "Time, speed and distance", "Ratio and proportion",
+        "Permutations and combinations", "Probability", "Data interpretation", "Number system", "Sentence completion",
+        "Error spotting", "Reading comprehension", "Number series", "Seating arrangement", "Blood relations",
+        "Direction sense", "Syllogism"],
+    # Infosys
+    "https://www.placementpreparation.io/infosys/syllabus-and-test-pattern/": [
+        "Syllogism", "Coding-decoding", "Blood relations", "Data sufficiency", "Direction sense", "Seating arrangement",
+        "Number series", "Time, speed and distance", "Time and work", "Permutations and combinations", "Probability",
+        "Profit and loss", "Ratio and proportion", "Averages", "Data interpretation", "Sentence completion",
+        "Error spotting", "Reading comprehension", "Pseudocode output"],
+    "https://unstop.com/blog/infosys-exam-pattern/amp": [
+        "Time, speed and distance", "Probability", "Permutations and combinations", "Time and work", "Blood relations",
+        "Direction sense", "Syllogism", "Data sufficiency", "Reading comprehension", "Sentence correction"],
+    # Accenture
+    "https://www.placementpreparation.io/accenture/syllabus-and-test-pattern/": [
+        "Synonyms and antonyms", "Sentence correction", "Reading comprehension", "Sentence completion", "Number series",
+        "Coding-decoding", "MS Office basics", "Pseudocode output", "Computer networks", "Network security",
+        "Cloud fundamentals"],
+    "https://www.designgurus.io/answers/detail/what-is-the-accenture-assessment-test-pattern": [
+        "Reading comprehension", "Sentence correction", "Synonyms and antonyms", "Blood relations", "Number series",
+        "Pseudocode output", "Computer networks", "MS Office basics", "Cloud fundamentals"],
+    # Cognizant
+    "https://www.placementpreparation.io/cognizant-genc/syllabus-and-test-pattern/": [
+        "Number system", "Percentages", "Time and work", "Time, speed and distance", "Profit and loss", "Averages",
+        "Number series", "Seating arrangement", "Blood relations", "Direction sense", "Error spotting",
+        "Reading comprehension", "OOP concepts", "SQL queries"],
+    "https://unstop.com/blog/cognizant-genc-exam-pattern/amp": [
+        "Percentages", "Profit and loss", "Time and work", "Number series", "Reading comprehension"],
+    "https://www.faceprep.in/article/cognizant-aptitude-questions-for-cognizant-aptitude-test-2019/": [
+        "Number system", "Number series", "Time, speed and distance", "Time and work", "Profit and loss",
+        "Coding-decoding", "Seating arrangement", "Blood relations", "Reading comprehension"],
+    # Wipro
+    "https://faceprep.in/article/wipro-nlth-2026-registration-dates-and-test-pattern/": [
+        "Profit and loss", "Ratio and proportion", "Simple interest", "Time, speed and distance", "Time and work",
+        "Number system", "Permutations and combinations", "Probability", "Coding-decoding", "Blood relations",
+        "Direction sense", "Syllogism", "Seating arrangement", "Reading comprehension", "Synonyms and antonyms",
+        "Sentence completion", "Error spotting", "Code output", "Data structures basics"],
+    "https://www.designgurus.io/answers/detail/what-is-the-wipro-elite-nth-test-pattern": [
+        "Ratio and proportion", "Time and work", "Time, speed and distance", "Profit and loss",
+        "Permutations and combinations", "Coding-decoding", "Blood relations", "Direction sense",
+        "Synonyms and antonyms", "Error spotting", "Reading comprehension"],
+    # Capgemini
+    "https://faceprep.in/article/capgemini-pseudo-code-mcqs-capgemini-pseudo-code-test/": ["Pseudocode output"],
+    # Deloitte
+    "https://www.placementpreparation.io/deloitte/syllabus-and-test-pattern/": [
+        "Averages", "Ratio and proportion", "Profit and loss", "Time and work", "Data sufficiency", "Error spotting",
+        "Reading comprehension", "DBMS", "Computer networks", "Operating systems"],
+    "https://www.guvi.in/blog/deloitte-nla-guide/": [
+        "Percentages", "Profit and loss", "Ratio and proportion", "Averages", "Time and work", "Number series",
+        "Direction sense", "Seating arrangement", "Reading comprehension", "Sentence correction", "OOP concepts", "DBMS",
+        "Operating systems", "Computer networks", "Data structures basics"],
+    "https://talentbattle.in/deloitte/syllabus-pattern": [
+        "Averages", "Percentages", "Time and work", "Data sufficiency", "Number series", "Error spotting",
+        "Sentence correction", "Reading comprehension", "OOP concepts", "DBMS", "Operating systems",
+        "Data structures basics", "Computer networks"],
+    # HCLTech
+    "https://faceprep.in/article/hcl-recruitment-test-2026-pattern-and-cutoff/": [
+        "Time and work", "Probability", "Permutations and combinations", "Number series", "Coding-decoding",
+        "Direction sense", "Syllogism", "Data sufficiency", "Reading comprehension", "Synonyms and antonyms",
+        "Data structures basics", "OOP concepts", "Operating systems", "DBMS", "C programming output"],
+    "https://www.placementpreparation.io/hcl/recruitment-process/": ["Percentages"],
+    "https://www.designgurus.io/answers/detail/what-is-the-hcltech-assessment-test-pattern": [
+        "Percentages", "Ratio and proportion", "Averages", "Time and work", "Probability", "Number series",
+        "Blood relations", "Syllogism", "Synonyms and antonyms", "Reading comprehension", "OOP concepts", "DBMS",
+        "Operating systems"],
+    # NVIDIA
+    "https://www.lodely.com/companies/nvidia/online-assessment": ["Bit manipulation", "Pointers and memory"],
+    # Godrej
+    "https://cpt.hitbullseye.com/Godrej-Test-Pattern.php": [
+        "Time and work", "Percentages", "Profit and loss", "Data interpretation", "Seating arrangement",
+        "Reading comprehension"],
+    # Microsoft
+    "https://psychometric-success.com/aptitude-tests/test-types/microsoft-oa-codility-test": [
+        "Data structures basics", "Operating systems", "DBMS"],
+    "https://www.designgurus.io/answers/detail/what-is-microsoft-online-assessment": [
+        "Data structures basics", "Algorithm complexity"],
+    # Google
+    "https://www.educative.io/blog/google-online-assessment": [
+        "Dynamic programming", "Graph algorithms", "Data structures basics"],
+    # Amazon (new official source below)
+    "https://atoz.amazon/en-us/jobs/hiring-process/interview-prep/software-development-topics": ["Data structures basics"],
+    # Capgemini (new source below)
+    "https://www.placementpreparation.io/capgemini/syllabus-and-test-pattern/": [
+        "Pseudocode output", "Synonyms and antonyms", "Reading comprehension"],
+}
+
+EXTRA_SOURCES = {
+    "amazon": [
+        src("https://atoz.amazon/en-us/jobs/hiring-process/interview-prep/software-development-topics",
+            "Software development interview topics (Amazon)", "official",
+            "Official Amazon page listing the technical areas for software development hiring: programming language, "
+            "data structures, algorithms, coding, object-oriented design, databases, distributed computing, operating "
+            "systems, internet topics and general machine learning.", accessed=TOPICS_ACCESSED),
+    ],
+    "capgemini": [
+        src("https://www.placementpreparation.io/capgemini/syllabus-and-test-pattern/",
+            "Capgemini Latest Syllabus and Test Pattern (PlacementPreparation.io)", "multiple_reports",
+            "Round 1: about 40 technical and pseudocode MCQs in 40 minutes (programming fundamentals, OOP, DBMS, OS, "
+            "networks, pseudocode tracing) and an English test of about 30 questions in 30 minutes (grammar, synonyms "
+            "and antonyms, reading comprehension, sentence arrangement), then game-based and behavioural tests.",
+            accessed=TOPICS_ACCESSED),
+    ],
+}
+
+for _slug, _pattern in PATTERNS.items():
+    _pattern["sources"] += EXTRA_SOURCES.get(_slug, [])
+    for _s in _pattern["sources"]:
+        _s["topics"] = list(DOCUMENTED_TOPICS.get(_s["url"], []))
+        if _s["topic"] and _s["topic"] not in _s["topics"]:
+            _s["topics"].insert(0, _s["topic"])  # a topic-specific source documents its own topic
+
+
+def documented_topics(slug: str, strong_only: bool = True) -> set[str]:
+    """Topics of this company named by its (official / multiple_reports) sources."""
+    return {t for s in PATTERNS[slug]["sources"] if not strong_only or s["confidence"] in ("official", "multiple_reports")
+            for t in s["topics"]}
+
 
 NEW_COMPANIES = {
     "amazon": {"name": "Amazon", "official_careers_url": "https://amazon.jobs",

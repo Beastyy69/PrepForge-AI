@@ -7,6 +7,7 @@
 #   python -m app.cli batch-status           (batches + utilization)
 #   python -m app.cli next-batch [--force]   (threshold pe naya batch)
 #   python -m app.cli import-authentic file.json
+#   python -m app.cli sync-patterns          (naye pattern sources + har source ke documented topics DB me)
 
 """Small admin CLI.
 
@@ -250,6 +251,24 @@ def import_authentic(path: str) -> None:
     print(f"Imported {added} authentic questions into the reserve, skipped {skipped} duplicates.")
 
 
+def sync_patterns() -> None:
+    """Add new pattern sources and refresh each source's documented topics from pattern_sources_data.py.
+    Idempotent; topic maps edited by an admin are left alone (same research version)."""
+    from sqlalchemy.orm import Session
+
+    from app.db.session import engine
+    from app.seed.patterns import seed_patterns
+    from app.seed.pattern_sources_data import PATTERNS, documented_topics
+
+    with Session(engine) as s:
+        result = seed_patterns(s)
+        s.commit()
+    print(f"Pattern sources: {result['pattern_sources']} added, {result['pattern_sources_updated']} updated "
+          f"(companies added: {result['companies']}, practice templates added: {result['templates']}).")
+    for slug in PATTERNS:
+        print(f"  {slug:<10} {len(documented_topics(slug)):>2} topics documented by official / multiple-report sources")
+
+
 # Command padho aur sahi function chalao.
 def main() -> None:
     parser = argparse.ArgumentParser(prog="python -m app.cli")
@@ -275,6 +294,7 @@ def main() -> None:
     nb.add_argument("--no-ai", action="store_true", help="reuse unused/reserve questions only, no AI generation")
     imp = sub.add_parser("import-authentic")
     imp.add_argument("path")
+    sub.add_parser("sync-patterns")
     args = parser.parse_args()
     if args.command == "create-admin":
         create_admin(args.email, args.name)
@@ -290,6 +310,8 @@ def main() -> None:
         next_batch(args.force, args.no_ai)
     elif args.command == "import-authentic":
         import_authentic(args.path)
+    elif args.command == "sync-patterns":
+        sync_patterns()
     elif args.command == "generate":
         if not args.company and not args.all:
             sys.exit("Use --company <slug> or --all")

@@ -21,7 +21,11 @@ type Source = {
   answer_check_label?: string | null;
   answer_source?: { title: string; url: string } | null;
   pattern_basis?: PatternBasis[];
+  tags?: string[];
 };
+
+// Authentic slot ke liye auto-generated question (backend tag: PATTERN_GENERATED_TAG).
+const PATTERN_GENERATED = "pattern-generated";
 
 const CONFIDENCE: Record<string, string> = {
   official: "official page",
@@ -88,7 +92,13 @@ export function Provenance({ source }: { source: Source }) {
             <Badge tone="primary">Similar type: {source.similar_to}</Badge>
           </span>
         )}
-        <Badge tone={tone}>{label(SOURCE_LABELS, source.source_type)}</Badge>
+        {source.tags?.includes(PATTERN_GENERATED) ? (
+          <span title="Written automatically from this company's publicly documented test pattern, with original wording, options and explanation, and answer-checked automatically. Not an actual past question.">
+            <Badge tone="primary">Pattern-based, auto-generated</Badge>
+          </span>
+        ) : (
+          <Badge tone={tone}>{label(SOURCE_LABELS, source.source_type)}</Badge>
+        )}
         <AnswerCheckBadge text={source.answer_check_label} />
         {source.verification_status === "verified" && <Badge tone="success">Reviewed by admin</Badge>}
         {source.verification_status === "reviewed" && <Badge tone="success">Reviewed</Badge>}

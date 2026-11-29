@@ -4,7 +4,10 @@
 #   - Ek time pe ek hi ACTIVE batch. Har question ek-ek karke replace NAHI hota.
 #   - Active batch ka utilization >= threshold (default 90%) -> naya batch (default 675 questions, 70% AI / 30% authentic).
 #   - Naya batch: (1) purane batch ke kabhi-na-diye questions, (2) reserve (kabhi active nahi hue),
-#     (3) AI generator se naye (agar configured), (4) authentic library ke bache hue questions.
+#     (3) AI generator se naye (agar configured), (4) authentic library ke bache hue questions,
+#     (5) authentic kam pade to naye authentic (pattern-based, auto-generated; QUESTION_BATCH_GENERATE_AUTHENTIC):
+#         sirf woh topics jinhe company ka official / multiple_reports source naam se list kare, aur answer pakka
+#         ho (code calculate / code chala ke / published source) - "2 AI solves agree" authentic ke liye kaafi nahi.
 #     Pichle batches ke questions (ya unke near-duplicate) dobara nahi aate.
 #   - Do generation jobs ek saath nahi chal sakte (PostgreSQL advisory lock).
 #   - Har kaam question_pool_audit me log hota hai.
@@ -378,6 +381,12 @@ def _next_batch_locked(db: Database, *, force: bool, generate_ai: bool, progress
     if generate_ai:
         generated = _generate_ai(db, bid, targets, have, progress)
 
+    # Authentic top-up: company ke documented pattern topics se naye (auto-generated, attributed) questions,
+    # taaki authentic kam padne se batch chhota na bane.
+    generated_authentic = 0
+    if generate_ai and settings.question_batch_generate_authentic:
+        generated_authentic = _generate_authentic(db, bid, targets, progress)
+
     # Keep 70/30: if authentic is short, trim AI so the ratio holds (trimmed ones go back to reserve).
     counts = db.fetch_one(
         """
@@ -399,7 +408,8 @@ def _next_batch_locked(db: Database, *, force: bool, generate_ai: bool, progress
                    {"ids": [e["id"] for e in extra]})
     final = db.fetch_value("SELECT count(*) FROM questions WHERE batch_id = %(b)s", {"b": bid}) or 0
     details = {"target": size, "final_size": final, "reused_unserved_or_reserve": len(chosen),
-               "ai_generated_new": generated, "near_duplicates_skipped": rejected_dupes,
+               "ai_generated_new": generated, "authentic_generated_new": generated_authentic,
+               "near_duplicates_skipped": rejected_dupes,
                "ai_trimmed_for_ratio": trimmed, "authentic_available": counts["auth"]}
     if final < size * MIN_BATCH_FRACTION:
         db.execute("UPDATE questions SET batch_id = NULL, is_active = false WHERE batch_id = %(b)s", {"b": bid})
@@ -496,6 +506,79 @@ def _generate_ai(db: Database, batch_id: int, targets: dict, have: Counter, prog
             short -= len(r.saved_ids)
             progress(f"[{company.slug}] {topic}: +{len(r.saved_ids)}")
     audit(db, "generate_ai", "ok", f"Generated {made} new AI questions", batch_id)
+    db.commit()
+    return made
+
+
+def _authentic_topics(db: Database, company) -> list[str]:
+    """Authentic ke layak topics: company ke official / multiple_reports source ne NAAM se list kiye hon, aur jinka
+    answer pakka ho sake - template (code calculate), code-output (sandbox chal raha ho), ya AI topic sirf tab jab
+    published-source answer check on ho. Template topics pehle (sabse sasta aur pakka)."""
+    from app.providers import judge0
+    from app.services.questions.question_generation import STRONG_CONFIDENCE, find_topic, method_for
+    from prepforge_ai.providers import answer_search
+
+    names = [r["name"] for r in db.fetch_all(
+        """
+        SELECT DISTINCT name FROM (
+            SELECT topic AS name FROM pattern_sources
+            WHERE company_id = %(c)s AND topic IS NOT NULL AND confidence = ANY(%(strong)s)
+            UNION ALL
+            SELECT jsonb_array_elements_text(COALESCE(observed -> 'documented_topics', '[]'::jsonb))
+            FROM pattern_sources WHERE company_id = %(c)s AND confidence = ANY(%(strong)s)
+        ) d ORDER BY name
+        """,
+        {"c": company.id, "strong": list(STRONG_CONFIDENCE)})]
+    feasible = {"template": True, "code": judge0.available(), "ai": answer_search.enabled()}
+    topics = [found["topic"] for n in names
+              if (found := find_topic(company, n)) and feasible[method_for(found["topic"])]]
+    order = {"template": 0, "code": 1, "ai": 2}
+    return sorted(dict.fromkeys(topics), key=lambda t: order[method_for(t)])
+
+
+def _generate_authentic(db: Database, batch_id: int, targets: dict, progress) -> int:
+    """Har company ka authentic target poora karo: documented topics pe generate + verify, phir source ke
+    saath 'authentic' (pattern-based, auto-generated) save. Wording/options/explanation generator ke apne."""
+    from app.repositories.companies import get_company
+    from app.services.questions.question_generation import generate_for_topic
+
+    if settings.llm_provider != "nvidia" or not settings.nvidia_api_key:
+        audit(db, "generate_authentic", "skipped", "AI generation not configured (LLM_PROVIDER/NVIDIA_API_KEY)",
+              batch_id)
+        db.commit()
+        return 0
+    have = {r["company_id"]: r["n"] for r in db.fetch_all(
+        "SELECT company_id, count(*) AS n FROM questions WHERE batch_id = %(b)s AND source_type = 'authentic' "
+        "GROUP BY company_id", {"b": batch_id})}
+    made = 0
+    for cid, t in targets.items():
+        short = t["authentic"] - have.get(cid, 0)
+        if short <= 0:
+            continue
+        company = get_company(db, cid)
+        topics = _authentic_topics(db, company)
+        if not topics:
+            audit(db, "generate_authentic", "skipped",
+                  f"{company.slug}: no topic is both documented by a strong source and answer-checkable", batch_id)
+            db.commit()
+            continue
+        per_topic = max(1, math.ceil(short / len(topics)))
+        for topic in topics:
+            if short <= 0:
+                break
+            try:
+                r = generate_for_topic(db, company, topic, "medium", min(per_topic, short),
+                                       batch_id=batch_id, is_active=False, source_type="authentic")
+                db.commit()
+            except Exception as exc:  # noqa: BLE001 - one topic failing must not stop the batch
+                db.rollback()
+                audit(db, "generate_authentic", "error", f"{company.slug}/{topic}: {str(exc)[:300]}", batch_id)
+                db.commit()
+                continue
+            made += len(r.saved_ids)
+            short -= len(r.saved_ids)
+            progress(f"[{company.slug}] authentic {topic}: +{len(r.saved_ids)}")
+    audit(db, "generate_authentic", "ok", f"Generated {made} new authentic (pattern-based) questions", batch_id)
     db.commit()
     return made
 

@@ -224,6 +224,100 @@ def test_ai_question_rejected_on_numeric_mismatch(db, monkeypatch):
     assert result.saved_ids == [] and "numeric_answer" in result.rejected[0]["reason"]
 
 
+# ---------- authentic (pattern-based) generation: stricter than AI ----------
+
+HCL_FACEPREP = "https://faceprep.in/article/hcl-recruitment-test-2026-pattern-and-cutoff/"
+
+
+def _published(monkeypatch, status: str, answer_index: int | None = None):
+    """Fake published-answer lookup (no network): found / none / conflict."""
+    from app.services.questions.answer_verification import SourceVerdict
+
+    sources = [] if status == "none" else [
+        {"title": "Queue (abstract data type) - Wikipedia", "url": "https://en.wikipedia.org/wiki/Queue",
+         "answer_index": answer_index}]
+    if status == "conflict":
+        sources.append({"title": "Other source", "url": "https://example.org", "answer_index": (answer_index + 1) % 4})
+    verdict = SourceVerdict(status, answer_index if status == "found" else None, sources, [], "test verdict")
+    monkeypatch.setattr(settings, "answer_source_provider", "wikipedia")
+    monkeypatch.setattr(qg.av, "lookup_published_answer", lambda *a, **k: verdict)
+
+
+def _prompts(monkeypatch) -> list[str]:
+    """Record every prompt sent to the (fake) model."""
+    seen: list[str] = []
+    inner = nvidia.chat
+
+    def spy(messages, **kw):
+        seen.append(messages[-1]["content"])
+        return inner(messages, **kw)
+
+    monkeypatch.setattr(nvidia, "chat", spy)
+    return seen
+
+
+def test_authentic_ai_topic_saved_with_published_answer_and_own_prompt(db, monkeypatch):
+    from app.core.constants import AUTHENTIC_LABEL
+
+    _fake_nvidia(monkeypatch, [AI_Q])
+    prompts = _prompts(monkeypatch)
+    _published(monkeypatch, "found", answer_index=1)
+    result = qg.generate_for_topic(db, _company(db), "Data structures basics", "medium", 1, source_type="authentic")
+    assert len(result.saved_ids) == 1, result.rejected
+    q = get_question(db, result.saved_ids[0])
+    assert q.source_type == "authentic" and q.answer_check == "published_source"
+    assert q.source_url == HCL_FACEPREP and q.source_name  # attributed to the source that lists the topic
+    assert AUTHENTIC_LABEL in q.source_reference and "Auto-generated" in q.source_reference
+    assert qg.PATTERN_GENERATED_TAG in q.tags and q.generation_meta["origin"] == "authentic auto-generated"
+    assert HCL_FACEPREP in [p["source_url"] for p in q.pattern_basis]
+    # the authentic prompt (not the AI one) was used, built from the documented sources
+    gen = next(p for p in prompts if p.startswith("Write "))
+    assert 'These public sources list "Data structures basics"' in gen and "HCL Recruitment Test" in gen
+
+
+def test_authentic_rejected_when_only_ai_solves_agree(db, monkeypatch):
+    _fake_nvidia(monkeypatch, [AI_Q])  # both AI solves would agree...
+    _published(monkeypatch, "none")  # ...but no published source confirms the answer
+    result = qg.generate_for_topic(db, _company(db), "Data structures basics", "medium", 1, source_type="authentic")
+    assert result.saved_ids == [] and "published-source" in result.rejected[0]["reason"]
+
+
+def test_authentic_rejected_when_published_sources_disagree(db, monkeypatch):
+    _fake_nvidia(monkeypatch, [AI_Q])
+    _published(monkeypatch, "conflict", answer_index=1)
+    before = db.fetch_value("SELECT count(*) FROM questions")
+    result = qg.generate_for_topic(db, _company(db), "Data structures basics", "medium", 1, source_type="authentic")
+    assert result.saved_ids == [] and result.held_for_admin == []
+    assert db.fetch_value("SELECT count(*) FROM questions") == before  # nothing saved, not even hidden
+
+
+def test_authentic_ai_topic_needs_answer_search(db, monkeypatch):
+    _fake_nvidia(monkeypatch, [AI_Q])
+    monkeypatch.setattr(settings, "answer_source_provider", "none")
+    with pytest.raises(ValueError, match="published-source"):
+        qg.generate_for_topic(db, _company(db), "Data structures basics", "medium", 1, source_type="authentic")
+
+
+def test_authentic_template_topic_answer_calculated_by_code(db):
+    result = qg.generate_for_topic(db, _company(db), "Time and work", "medium", 2, source_type="authentic")
+    assert result.method == "template" and len(result.saved_ids) == 2
+    for qid in result.saved_ids:
+        q = get_question(db, qid)
+        assert q.source_type == "authentic" and q.answer_check == "code_computed"
+        assert q.source_url and q.source_url != "None"
+
+
+def test_authentic_needs_topic_listed_by_a_strong_source(db, monkeypatch):
+    company = _company(db)
+    # Logarithms is in HCLTech's topic map, but no fetched source lists it
+    with pytest.raises(ValueError, match="not listed"):
+        qg.generate_for_topic(db, company, "Logarithms", "medium", 1, source_type="authentic")
+    # a single candidate report is not enough either
+    db.execute("UPDATE pattern_sources SET confidence = 'single_report' WHERE company_id = %(c)s", {"c": company.id})
+    with pytest.raises(ValueError, match="not listed"):
+        qg.generate_for_topic(db, company, "Time and work", "medium", 1, source_type="authentic")
+
+
 # ---------- API ----------
 
 @pytest.fixture()

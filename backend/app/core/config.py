@@ -83,6 +83,8 @@ class Settings(AISettings):
     question_pool_ai_ratio: float = Field(default=0.7, gt=0, lt=1)  # 70% AI / 30% authentic
     question_batch_auto_generate: bool = True  # attempt ke baad threshold check -> background next-batch
     question_batch_generate_ai: bool = True  # next-batch me AI generator se kami poori karo (NVIDIA key chahiye)
+    # Authentic kam pade to documented pattern topics se naye authentic (pattern-based, auto-generated) banao.
+    question_batch_generate_authentic: bool = True
     # Match na mile to bhi one-off naya question kabhi nahi banta (sirf log). True = admin ne explicitly chaha.
     question_pool_allow_one_off: bool = False
 

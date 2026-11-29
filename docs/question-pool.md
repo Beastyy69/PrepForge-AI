@@ -131,12 +131,42 @@ Admin API: `GET /admin/question-pool/report`, `GET /admin/question-pool/batches`
 | `QUESTION_POOL_AI_RATIO` | 0.7 | Share of AI-generated questions (the rest are authentic) |
 | `QUESTION_BATCH_AUTO_GENERATE` | true | Check utilization after each attempt and build in the background |
 | `QUESTION_BATCH_GENERATE_AI` | true | Let next-batch call the AI generator (needs `LLM_PROVIDER=nvidia` + key) |
+| `QUESTION_BATCH_GENERATE_AUTHENTIC` | true | When authentic questions run short, let next-batch generate pattern-based authentic ones (needs `QUESTION_BATCH_GENERATE_AI` and the NVIDIA key) |
 | `QUESTION_POOL_ALLOW_ONE_OFF` | false | Never create a one-off question when a match is missing |
+
+## Pattern-based authentic generation
+
+Each new batch needs about 200 unused authentic questions (30% of 675). When the reserve and the previous batch
+don't have enough, next-batch tops each company up to its authentic target. Authentic generation is stricter than
+AI generation in three ways:
+
+| | AI-generated | Authentic (pattern-based) |
+|---|---|---|
+| Topic | any topic in the company's topic map | only topics an `official` or `multiple_reports` source **names** for this company |
+| Prompt | style guidance from pattern summaries | its own prompt: "these public sources list this topic for this test; write at that level and format, in your own words" |
+| Answer | code, sandbox, published source, or two AI solves agreeing | **only** calculated by code (`code_computed`), real sandbox output (`code_executed`) or a published source (`published_source`) |
+
+- Documented topics live in `observed.documented_topics` of each pattern source. They were taken by reading each
+  source page (29 Nov 2026) and listing only the topics the page names, mapped to topic-map names
+  (`DOCUMENTED_TOPICS` in `app/seed/pattern_sources_data.py`). Pages that could not be read list none.
+- Only topics whose answer can be made certain are tried: template topics always, code-output topics when a code
+  runner is available, other topics only with `ANSWER_SOURCE_PROVIDER=wikipedia` (free) or `brave`.
+- Questions are saved as `authentic` with the documented source as `source_url` / `source_name`, an honest
+  `source_reference`, the `pattern-generated` tag and links in `question_pattern_sources`. The UI shows them as
+  "Pattern-based, auto-generated", not as hand-written authentic questions.
+- No website is fetched during generation. To add or refresh sources, edit `pattern_sources_data.py` and run
+  `python -m app.cli sync-patterns` (idempotent; adds new sources and refreshes documented topics), or add one with
+  `POST /companies/{slug}/pattern-sources`.
+- `import-authentic` still works for hand-written questions.
 
 ## Limitations
 
-- Authentic questions cannot be produced automatically. Each new batch needs about 200 unused authentic questions
-  (30% of 675). Add them with `import-authentic`; until then a new batch is smaller, because AI questions are
-  trimmed to keep 70/30.
+- Pattern-based authentic questions are machine-written. What separates them from AI questions is the documented
+  topic, the stronger source and the certain answer. Hand-written authentic questions (`import-authentic`) are
+  stronger still.
+- Amazon, Google and Microsoft have no template topics, so their authentic questions need
+  `ANSWER_SOURCE_PROVIDER`; without it their batches get no new authentic questions and stay smaller.
+- Generation takes about 30-60 seconds per AI-checked question, so a full top-up can take hours. It runs in the
+  background; on a host that sleeps when idle, it may stop part-way and resume on the next trigger.
 - "Authentic" means *source-attributed and interview-level*, not "a real past question". The source documents the
   company's topic or pattern; the wording is ours.

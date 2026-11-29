@@ -116,6 +116,23 @@ def test_big_four_tech_coverage():
                               "godrej", "wipro", "nvidia", "google", "amazon", "microsoft"}
 
 
+def test_documented_topics_are_real_topic_map_names_and_seeded(db):
+    from app.seed.pattern_sources_data import PATTERNS, documented_topics
+
+    for slug, p in PATTERNS.items():
+        topic_map = {t for s in p["sections"] for t in s["topics"]}
+        assert documented_topics(slug), f"{slug}: no topic listed by an official / multiple-reports source"
+        for s in p["sources"]:
+            assert set(s["topics"]) <= topic_map, (slug, s["url"], set(s["topics"]) - topic_map)
+    # seeded into pattern_sources.observed, and the new official Amazon topics page exists
+    observed = db.fetch_value(
+        "SELECT observed FROM pattern_sources WHERE source_url = %(u)s",
+        {"u": "https://faceprep.in/article/hcl-recruitment-test-2026-pattern-and-cutoff/"})
+    assert "Time and work" in observed["documented_topics"]
+    assert db.fetch_value(
+        "SELECT confidence FROM pattern_sources WHERE source_url LIKE 'https://atoz.amazon/%%'") == "official"
+
+
 # ---------- 70 / 30 ----------
 
 def test_rebalance_gives_about_70_30_per_company(db):
@@ -202,6 +219,60 @@ def test_new_batch_has_no_duplicates_of_previous_batches(db, client, candidate, 
     assert found == set(new_ids)
     assert db.fetch_value("SELECT status FROM question_pool_audit WHERE action = 'index_batch' "
                           "AND batch_id = %(b)s", {"b": new["id"]}) == "ok"
+
+
+def test_next_batch_generates_missing_authentic(db, client, candidate, monkeypatch):
+    """Old batch fully used (no unused authentic left) -> next-batch generates pattern-based authentic."""
+    from app.services.questions import question_generation as qg
+
+    monkeypatch.setattr(settings, "question_batch_size", 40)
+    monkeypatch.setattr(settings, "llm_provider", "nvidia")
+    monkeypatch.setattr(settings, "nvidia_api_key", "test-key-not-real")
+    old = batches.active_batch(db)
+    _serve(db, [r["id"] for r in db.fetch_all("SELECT id FROM questions WHERE batch_id = %(b)s", {"b": old["id"]})])
+    _add_ai(db, "tcs", 30, active=False, tag="fresh")
+    monkeypatch.setattr(batches, "_generate_ai", lambda *a, **k: 0)  # only the authentic path is under test
+    calls = []
+
+    def fake_generate(db, company, topic, difficulty, count, progress=None, batch_id=None, is_active=True,
+                      source_type="ai_generated"):
+        calls.append((company.slug, topic, source_type, is_active))
+        ids = [insert_question(db, dict(
+            question_text=f"[gen-auth] {company.slug} {topic} variant {len(calls)}-{i}: what is {i + 11} x {len(calls)}?",
+            topic=topic, difficulty=difficulty, category="quantitative_aptitude", question_type="mcq",
+            options=["a", "b", "c", "d"], correct_option_index=0, explanation="x", company_id=company.id,
+            source_type="authentic", source_name="Pattern source", source_url="https://example.com/pattern",
+            tags=[qg.PATTERN_GENERATED_TAG], batch_id=batch_id, is_active=is_active)) for i in range(count)]
+        return qg.GenerationResult(method="ai", saved_ids=ids)
+
+    monkeypatch.setattr(qg, "generate_for_topic", fake_generate)
+    res = batches.next_batch(db, generate_ai=True)
+    assert res.status == "created", res.message
+    assert calls and all(st == "authentic" and active is False for _, _, st, active in calls)
+    new = batches.active_batch(db)
+    counts = db.fetch_one(
+        "SELECT count(*) FILTER (WHERE source_type = 'authentic') auth, "
+        "count(*) FILTER (WHERE %(tag)s = ANY(tags)) gen, count(*) total FROM questions WHERE batch_id = %(b)s",
+        {"b": new["id"], "tag": qg.PATTERN_GENERATED_TAG})
+    assert counts["gen"] == res.details["authentic_generated_new"] > 0
+    assert counts["auth"] == counts["gen"]  # every old authentic was used, so all authentic here are generated
+    assert counts["auth"] / counts["total"] >= 0.25  # ~30% authentic kept
+    assert db.fetch_value("SELECT status FROM question_pool_audit WHERE action = 'generate_authentic' "
+                          "AND batch_id = %(b)s ORDER BY id DESC LIMIT 1", {"b": new["id"]}) == "ok"
+
+
+def test_next_batch_skips_authentic_generation_when_disabled(db, client, candidate, monkeypatch):
+    from app.services.questions import question_generation as qg
+
+    monkeypatch.setattr(settings, "question_batch_generate_authentic", False)
+    monkeypatch.setattr(settings, "llm_provider", "nvidia")
+    monkeypatch.setattr(settings, "nvidia_api_key", "test-key-not-real")
+    monkeypatch.setattr(batches, "_generate_ai", lambda *a, **k: 0)
+    monkeypatch.setattr(qg, "generate_for_topic", lambda *a, **k: pytest.fail("must not generate"))
+    old = batches.active_batch(db)
+    _serve(db, [r["id"] for r in db.fetch_all("SELECT id FROM questions WHERE batch_id = %(b)s", {"b": old["id"]})])
+    batches.next_batch(db, generate_ai=True)
+    assert db.fetch_value("SELECT count(*) FROM question_pool_audit WHERE action = 'generate_authentic'") == 0
 
 
 def test_second_generation_job_is_blocked_by_lock(db):

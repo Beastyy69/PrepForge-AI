@@ -1,0 +1,17 @@
+# Web framework + server
+fastapi==0.165.0
+uvicorn[standard]==0.54.0
+# Settings and validation (.env loading, email validation)
+pydantic==2.14.4
+pydantic-settings==2.16.3
+email-validator==2.4.0
+python-dotenv==1.2.4
+# Database: PostgreSQL driver
+psycopg[binary]==3.3.9
+# Auth: password hashing + JWT
+bcrypt==5.0.0
+PyJWT==2.15.1
+# HTTP client (used by FastAPI's TestClient)
+httpx==0.28.1
+# Tests
+pytest==9.2.0

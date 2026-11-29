@@ -1,0 +1,35 @@
+# Python virtual environment and generated Python files
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Local secrets and test output
+.env
+.env.*
+!.env.example
+.pytest_cache/
+coverage.xml
+htmlcov/
+
+# Local data: vector index, database backups, uploads, recordings
+backend/storage/
+backups/
+.docs/
+*.dump
+*.webm
+*.wav
+
+# Frontend
+node_modules/
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo
+playwright-report/
+test-results/
+
+
+# Claude Code worktrees and alternate Next.js dev build
+.claude/worktrees/
+.next-*/

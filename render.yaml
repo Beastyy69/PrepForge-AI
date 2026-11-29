@@ -1,0 +1,92 @@
+# Render Blueprint for PrepForge AI: Dashboard -> New -> Blueprint -> pick this repo.
+# Creates: PostgreSQL + API (Python web service) + web (Node web service). No Docker needed.
+# Values marked "sync: false" are asked for in the dashboard on first deploy
+# (secrets never live in this file). Walkthrough: docs/deployment.md -> "Deploying on Render".
+
+databases:
+  - name: prepforge-db
+    databaseName: prepforge_ai
+    user: prepforge
+    plan: free
+    region: singapore
+
+services:
+  # ---------- FastAPI backend (+ ai-service package) ----------
+  - type: web
+    name: prepforge-api
+    runtime: python
+    plan: free
+    region: singapore
+    rootDir: backend
+    # requirements.txt installs ../ai-service too (the whole repo is cloned)
+    buildCommand: pip install -r requirements.txt
+    startCommand: alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.14.7"
+      - key: ENVIRONMENT
+        value: production
+      - key: DATABASE_HOST
+        fromDatabase: { name: prepforge-db, property: host }
+      - key: DATABASE_PORT
+        fromDatabase: { name: prepforge-db, property: port }
+      - key: DATABASE_USER
+        fromDatabase: { name: prepforge-db, property: user }
+      - key: DATABASE_PASSWORD
+        fromDatabase: { name: prepforge-db, property: password }
+      - key: DATABASE_NAME
+        fromDatabase: { name: prepforge-db, property: database }
+      - key: JWT_SECRET
+        generateValue: true
+      - key: AUTH_COOKIE_SECURE
+        value: "true"
+      # JSON list with your web URL, e.g. ["https://prepforge-web.onrender.com"]
+      - key: CORS_ORIGINS
+        sync: false
+      # Qdrant Cloud cluster URL + key (Render's disk is wiped on every deploy,
+      # so embedded Qdrant mode would lose the index)
+      - key: QDRANT_URL
+        sync: false
+      - key: QDRANT_API_KEY
+        sync: false
+      # "mock" works with no key; switch to "nvidia" once NVIDIA_API_KEY is set
+      - key: LLM_PROVIDER
+        value: mock
+      - key: EMBEDDING_PROVIDER
+        value: mock
+      - key: RERANK_PROVIDER
+        value: mock
+      - key: NVIDIA_API_KEY
+        sync: false
+      # Speech-to-text: Groq Whisper (free key at console.groq.com)
+      - key: STT_PROVIDER
+        value: openai_compatible
+      - key: STT_BASE_URL
+        value: https://api.groq.com/openai
+      - key: STT_MODEL
+        value: whisper-large-v3-turbo
+      - key: STT_API_KEY
+        sync: false
+      # Code execution: Wandbox (free public runner, no key)
+      - key: CODE_RUNNER
+        value: wandbox
+
+  # ---------- Next.js frontend ----------
+  # A Web Service, not a Static Site: the app proxies /api/* to the backend
+  # (next.config.ts rewrites), which needs a running Node server.
+  - type: web
+    name: prepforge-web
+    runtime: node
+    plan: free
+    region: singapore
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    envVars:
+      - key: NODE_VERSION
+        value: "24.19.0"
+      # Public API URL, e.g. https://prepforge-api.onrender.com
+      # Read at BUILD time by next.config.ts: after changing it, use "Clear build cache & deploy".
+      - key: API_URL
+        sync: false

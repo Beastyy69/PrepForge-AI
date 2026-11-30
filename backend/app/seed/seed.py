@@ -139,10 +139,24 @@ def seed_all(db: Session) -> dict[str, int]:
         )
         added["templates"] += 1
 
-    existing_slugs = set(db.scalars(select(CodingProblem.slug)).all())
-    # 5 starter problems + company-style problems (coding_problems.json)
-    for p in data.CODING_PROBLEMS + coding_data.COMPANY_CODING_PROBLEMS:
-        if p["slug"] in existing_slugs:
+    existing = {cp.slug: cp for cp in db.scalars(select(CodingProblem))}
+    # Starter + company-style problems (coding_problems.json, 100+ hidden tests each)
+    for p in coding_data.COMPANY_CODING_PROBLEMS:
+        if p["slug"] in existing:
+            # Already seeded: refresh the test cases if the JSON has changed (e.g. more tests were added).
+            current = existing[p["slug"]]
+            if current.generator:
+                continue
+            stored = [(t.input_data, t.expected_output, t.is_hidden)
+                      for t in sorted(current.test_cases, key=lambda t: t.position)]
+            if stored != list(p["tests"]):
+                current.test_cases.clear()
+                db.flush()
+                for i, (inp, out, hidden) in enumerate(p["tests"]):
+                    current.test_cases.append(
+                        CodingTestCase(position=i, input_data=inp, expected_output=out, is_hidden=hidden)
+                    )
+                added["coding_tests_refreshed"] = added.get("coding_tests_refreshed", 0) + 1
             continue
         company = companies.get(p["company"]) if p["company"] else None
         problem = CodingProblem(

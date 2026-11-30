@@ -34,6 +34,10 @@ def arr_input(a):
 
 PROBLEMS = []
 
+# Har problem me kam se kam itne HIDDEN tests hone chahiye (+ 2 samples). Naya problem add karo to uska
+# @gen(...) random-input generator bhi likho, warna build fail ho jayega.
+MIN_HIDDEN_TESTS = 100
+
 
 def problem(slug, title, company, topic, difficulty, statement, input_format, output_format, constraints,
             samples, hidden, time_limit=2.0):
@@ -42,10 +46,108 @@ def problem(slug, title, company, topic, difficulty, statement, input_format, ou
         PROBLEMS.append({
             "slug": slug, "title": title, "statement": statement, "input_format": input_format,
             "output_format": output_format, "constraints": constraints, "difficulty": difficulty,
-            "topic": topic, "company": company, "time_limit": time_limit, "tests": tests,
+            "topic": topic, "company": company, "time_limit": time_limit, "tests": tests, "_solve": solve,
         })
         return solve
     return deco
+
+
+# slug -> (rng, size) -> input text. Extra hidden tests ke liye (main() me lagte hain).
+GENERATORS = {}
+# Jin problems ka poora input-space hi 100 se chhota hai: wahan har possible input test hota hai.
+EXHAUSTIVE = {}
+
+
+def gen(slug):
+    def deco(fn):
+        GENERATORS[slug] = fn
+        return fn
+    return deco
+
+
+# =====================================================================================
+# Starter problems (pehle app/seed/data.py me the)
+# =====================================================================================
+
+@problem(
+    "reverse-words", "Reverse the Words", "tcs", "Strings", "easy",
+    "Given a line of text, print its words in reverse order separated by single spaces.",
+    "A single line containing words separated by one or more spaces.",
+    "The words in reverse order, separated by a single space.",
+    "1 <= length of line <= 10^5",
+    ["hello world\n", "PrepForge helps you practise\n"],
+    ["one\n", "  a   b  c \n", "x y z w v\n"],
+)
+def _(s):
+    return " ".join(reversed(s.split()))
+
+
+@problem(
+    "second-largest-distinct", "Second Largest Distinct Number", "infosys", "Arrays", "easy",
+    "Given n integers, print the second largest DISTINCT value. If it does not exist, print -1.",
+    "First line: n. Second line: n space-separated integers.",
+    "A single integer.",
+    "1 <= n <= 10^5, -10^9 <= a[i] <= 10^9",
+    ["5\n3 1 4 1 5\n", "3\n7 7 7\n"],
+    ["1\n42\n", "4\n-5 -2 -9 -2\n", "6\n10 20 20 30 30 5\n"],
+)
+def _(s):
+    d = sorted(set(ints(s)[1:]))
+    return str(d[-2] if len(d) >= 2 else -1)
+
+
+@problem(
+    "count-vowels", "Count the Vowels", "accenture", "Strings", "easy",
+    "Count how many vowels (a, e, i, o, u - upper or lower case) appear in the given line.",
+    "A single line of text.",
+    "A single integer.",
+    "1 <= length <= 10^5",
+    ["Hello World\n", "PrepForge AI\n"],
+    ["rhythm\n", "AEIOU aeiou\n", "Programming is fun\n"],
+)
+def _(s):
+    return str(sum(ch in "aeiouAEIOU" for ch in s))
+
+
+@problem(
+    "balanced-brackets", "Balanced Brackets", None, "Stacks", "medium",
+    "Given a string of brackets ()[]{}, print YES if it is balanced, otherwise NO.",
+    "A single line containing only bracket characters.",
+    "YES or NO.",
+    "1 <= length <= 10^5",
+    ["([]{})\n", "([)]\n"],
+    ["((((\n", "{[()()]}\n", "}\n"],
+)
+def _(s):
+    pair, st = {")": "(", "]": "[", "}": "{"}, []
+    for ch in s.strip():
+        if ch in pair:
+            if not st or st.pop() != pair[ch]:
+                return "NO"
+        else:
+            st.append(ch)
+    return "NO" if st else "YES"
+
+
+@problem(
+    "count-primes", "Count Primes up to N", None, "Math", "medium",
+    "Print how many prime numbers are less than or equal to N.",
+    "A single integer N.",
+    "A single integer.",
+    "1 <= N <= 10^6",
+    ["10\n", "1\n"],
+    ["2\n", "100\n", "1000000\n"],
+)
+def _(s):
+    n = int(s)
+    if n < 2:
+        return "0"
+    sieve = bytearray([1]) * (n + 1)
+    sieve[0] = sieve[1] = 0
+    for i in range(2, int(n ** 0.5) + 1):
+        if sieve[i]:
+            sieve[i * i::i] = bytearray(len(range(i * i, n + 1, i)))
+    return str(sum(sieve))
 
 
 # =====================================================================================
@@ -906,10 +1008,375 @@ def _(s):
 
 
 # =====================================================================================
+# Random-input generators: (rng, size) -> input text. Expected output hamesha reference solver se aata hai.
+# `size` 1..400 hota hai (edge cases, chhote, medium, kuch bade); har generator ise apne hisaab se use karta hai.
+# =====================================================================================
+
+LOWER = "abcdefghijklmnopqrstuvwxyz"
+
+
+def _arr(r, n, lo, hi):
+    return arr_input([r.randint(lo, hi) for _ in range(n)])
+
+
+def _spread(r, big):
+    """A value range: sometimes tiny (lots of repeats/ties), sometimes the full constraint."""
+    return r.choice([1, 2, 5, 10, 100, big])
+
+
+@gen("reverse-words")
+def _(r, n):
+    words = ["".join(r.choice(LOWER + "XYZ0123") for _ in range(r.randint(1, 8))) for _ in range(n)]
+    return " " * r.randint(0, 2) + "".join(w + " " * r.randint(1, 3) for w in words).rstrip() \
+        + " " * r.randint(0, 2) + "\n"
+
+
+@gen("second-largest-distinct")
+def _(r, n):
+    m = _spread(r, 10**9)
+    return _arr(r, n, -m, m)
+
+
+@gen("count-vowels")
+def _(r, n):
+    text = "".join(r.choice(LOWER + "AEIOUBCD   ,.!") for _ in range(n * 3))
+    return (text.strip() or "q") + "\n"
+
+
+@gen("balanced-brackets")
+def _(r, n):
+    if r.random() < 0.5:  # build a balanced string, maybe break one character
+        out, st = [], []
+        for _ in range(2 * n):
+            if st and (r.random() < 0.5 or len(out) + len(st) >= 2 * n):
+                out.append({"(": ")", "[": "]", "{": "}"}[st.pop()])
+            elif len(out) + len(st) < 2 * n:
+                st.append(r.choice("([{"))
+                out.append(st[-1])
+        out += [{"(": ")", "[": "]", "{": "}"}[c] for c in reversed(st)]
+        if r.random() < 0.4:
+            out[r.randrange(len(out))] = r.choice("()[]{}")
+        return "".join(out) + "\n"
+    return "".join(r.choice("()[]{}") for _ in range(r.randint(1, 2 * n))) + "\n"
+
+
+@gen("count-primes")
+def _(r, n):
+    return f"{r.randint(1, min(10**6, n * n * 10))}\n"
+
+
+@gen("move-zeros-to-end")
+def _(r, n):
+    return arr_input([r.choice([0, r.randint(1, 10**9)]) for _ in range(n)])
+
+
+@gen("toggle-bits-after-msb")
+def _(r, n):
+    return f"{r.randint(1, min(10**18, 2 ** r.randint(1, 60)))}\n"
+
+
+@gen("distinct-in-every-window")
+def _(r, n):
+    k, m = r.randint(1, n), _spread(r, 10**9)
+    return f"{n} {k}\n{' '.join(str(r.randint(1, m)) for _ in range(n))}\n"
+
+
+def _hhmm(m):
+    return f"{m // 60:02d}:{m % 60:02d}"
+
+
+@gen("parking-fee-calculator")
+def _(r, n):
+    rows = []
+    for _ in range(n):
+        a = r.randint(0, 1438)
+        b = r.randint(a + 1, min(1439, a + r.choice([1, 59, 60, 61, 120, 1439])))
+        rows.append(f"{_hhmm(a)} {_hhmm(b)}\n")
+    return f"{n}\n" + "".join(rows)
+
+
+@gen("max-non-adjacent-sum")
+def _(r, n):
+    m = _spread(r, 10**4)
+    return _arr(r, n, -m, m)
+
+
+@gen("minimum-coins")
+def _(r, n):
+    top = r.choice([10, 100, 1000, 10**4])
+    k = r.randint(1, min(50, top, max(1, n // 4)))
+    coins = r.sample(range(1, top + 1), k)
+    return f"{k} {r.randint(0, min(10**4, n * 50))}\n{' '.join(map(str, coins))}\n"
+
+
+@gen("count-islands")
+def _(r, n):
+    rows, cols = r.randint(1, min(n, 80)), r.randint(1, min(n, 80))
+    p = r.choice([0.0, 0.2, 0.45, 0.6, 1.0])
+    grid = "\n".join("".join("1" if r.random() < p else "0" for _ in range(cols)) for _ in range(rows))
+    return f"{rows} {cols}\n{grid}\n"
+
+
+@gen("longest-increasing-subsequence")
+def _(r, n):
+    m = _spread(r, 10**9)
+    a = [r.randint(-m, m) for _ in range(n)]
+    if r.random() < 0.2:
+        a.sort(reverse=r.random() < 0.5)
+    return arr_input(a)
+
+
+@gen("job-sequencing-deadlines")
+def _(r, n):
+    return f"{n}\n" + "".join(f"{r.randint(1, n)} {r.randint(1, _spread(r, 10**5))}\n" for _ in range(n))
+
+
+@gen("binary-operation-string")
+def _(r, n):
+    return "".join(r.choice("01") + r.choice("ABC") for _ in range(n - 1)) + r.choice("01") + "\n"
+
+
+@gen("houses-to-feed-rats")
+def _(r, n):
+    rats, unit = r.randint(1, min(10**4, 3 * n)), r.randint(1, r.choice([3, 20, 10**4]))
+    return f"{rats} {unit} {n}\n{' '.join(str(r.randint(0, r.choice([10, 100, 10**6]))) for _ in range(n))}\n"
+
+
+@gen("password-strength-check")
+def _(r, n):
+    pw = []
+    for _ in range(n):
+        if r.random() < 0.35:  # close to valid: right length and mix, maybe one rule broken
+            p = [r.choice("ABCXYZ"), r.choice(LOWER), r.choice("0123456789")]
+            p += [r.choice(LOWER + "ABC0123") for _ in range(r.randint(4, 12))]
+            r.shuffle(p)
+            p = "".join(p)
+        else:
+            p = "".join(r.choice("aB3 xY9z!") for _ in range(r.randint(1, 15))).strip() or "a"
+        pw.append(p + "\n")
+    return f"{n}\n" + "".join(pw)
+
+
+@gen("sum-divisible-not-both")
+def _(r, n):
+    lo = r.randint(1, 10 ** r.randint(1, 12))
+    hi = r.randint(lo, max(lo, min(10**12, 10 ** r.randint(1, 12))))
+    return f"{lo} {hi} {r.randint(1, r.choice([10, 1000, 10**6]))} {r.randint(1, r.choice([10, 1000, 10**6]))}\n"
+
+
+@gen("max-ones-with-k-flips")
+def _(r, n):
+    p = r.choice([0.1, 0.5, 0.75, 0.95])
+    return f"{n} {r.randint(0, n)}\n{' '.join('1' if r.random() < p else '0' for _ in range(n))}\n"
+
+
+@gen("next-greater-element")
+def _(r, n):
+    return _arr(r, n, 1, _spread(r, 10**9))
+
+
+EXHAUSTIVE["tower-of-hanoi-moves"] = [f"{k}\n" for k in range(1, 13)]
+
+
+@gen("zero-one-knapsack")
+def _(r, n):
+    k = min(200, n)
+    wmax = r.choice([10, 100, 10**4])
+    cap = r.randint(1, min(10**4, 40 * n))
+    return f"{k} {cap}\n" + "".join(f"{r.randint(1, wmax)} {r.randint(1, _spread(r, 10**6))}\n" for _ in range(k))
+
+
+@gen("sort-three-colours")
+def _(r, n):
+    return _arr(r, n, 0, 2)
+
+
+@gen("spiral-matrix-print")
+def _(r, n):
+    rows, cols = r.randint(1, min(n, 40)), r.randint(1, min(n, 40))
+    return f"{rows} {cols}\n" + "".join(
+        " ".join(str(r.randint(-99, 99)) for _ in range(cols)) + "\n" for _ in range(rows))
+
+
+@gen("anagram-groups")
+def _(r, n):
+    alpha = LOWER[:r.randint(1, 26)]
+    top = r.randint(1, 20)
+    return f"{n}\n{' '.join(''.join(r.choice(alpha) for _ in range(r.randint(1, top))) for _ in range(n))}\n"
+
+
+@gen("clean-palindrome")
+def _(r, n):
+    half = [r.choice(LOWER + "0123") for _ in range(r.randint(0, n))]
+    core = half + ([r.choice(LOWER)] if r.random() < 0.5 else []) + half[::-1]
+    if r.random() < 0.4 and core:
+        core[r.randrange(len(core))] = r.choice(LOWER)
+    out = []
+    for ch in core:
+        out.append(ch.upper() if r.random() < 0.3 else ch)
+        if r.random() < 0.3:
+            out.append(r.choice(" ,.:'!-"))
+    return ("".join(out).strip() or "!") + "\n"
+
+
+@gen("fibonacci-mod")
+def _(r, n):
+    return f"{r.randint(0, min(10**6, n ** 3))}\n"
+
+
+@gen("count-pairs-with-sum")
+def _(r, n):
+    m = _spread(r, 10**9)
+    return f"{n} {r.randint(-m, m)}\n{' '.join(str(r.randint(-m, m)) for _ in range(n))}\n"
+
+
+@gen("rotate-array-right")
+def _(r, n):
+    k = r.choice([0, n, r.randint(0, 2 * n), r.randint(0, 10**9)])
+    return f"{n} {k}\n{' '.join(str(r.randint(-10**9, 10**9)) for _ in range(n))}\n"
+
+
+@gen("sort-by-frequency")
+def _(r, n):
+    m = _spread(r, 10**9)
+    return _arr(r, n, -m, m)
+
+
+@gen("longest-unique-substring")
+def _(r, n):
+    alpha = r.choice(["ab", LOWER[:5], LOWER, LOWER + "0123456789!#$%&*+-/<=>?@^_~"])
+    return "".join(r.choice(alpha) for _ in range(n)) + "\n"
+
+
+@gen("merge-meeting-slots")
+def _(r, n):
+    top, span = r.choice([10, 100, 10**9]), r.choice([0, 5, 50, 10**6])
+    rows = []
+    for _ in range(n):
+        a = r.randint(0, top)
+        rows.append(f"{a} {min(10**9, a + r.randint(0, span))}\n")
+    return f"{n}\n" + "".join(rows)
+
+
+@gen("leaders-in-array")
+def _(r, n):
+    return _arr(r, n, 0, _spread(r, 10**9))
+
+
+@gen("run-length-encoding")
+def _(r, n):
+    alpha = LOWER[:r.randint(1, 26)]
+    return "".join(r.choice(alpha) * r.randint(1, r.choice([1, 3, 12])) for _ in range(n)) + "\n"
+
+
+@gen("rotate-matrix-90")
+def _(r, n):
+    k = r.randint(1, min(n, 40))
+    return f"{k}\n" + "".join(" ".join(str(r.randint(0, 999)) for _ in range(k)) + "\n" for _ in range(k))
+
+
+@gen("kth-largest-stream")
+def _(r, n):
+    m = _spread(r, 10**9)
+    return f"{n} {r.randint(1, n)}\n{' '.join(str(r.randint(-m, m)) for _ in range(n))}\n"
+
+
+@gen("total-set-bits")
+def _(r, n):
+    return f"{r.randint(1, 10 ** r.randint(1, 15))}\n"
+
+
+@gen("prefix-count-trie")
+def _(r, n):
+    alpha = LOWER[:r.randint(1, 5)]
+    word = lambda lo, hi: "".join(r.choice(alpha) for _ in range(r.randint(lo, hi)))
+    words = [word(1, 8) for _ in range(n)]
+    queries = [word(1, 5) for _ in range(r.randint(1, n))]
+    return f"{n}\n{' '.join(words)}\n{len(queries)}\n{' '.join(queries)}\n"
+
+
+@gen("shortest-delivery-route")
+def _(r, n):
+    m = r.randint(0, 3 * n)
+    wmax = r.choice([1, 10, 10**6])
+    return f"{n} {m}\n" + "".join(
+        f"{r.randint(1, n)} {r.randint(1, n)} {r.randint(1, wmax)}\n" for _ in range(m))
+
+
+@gen("edit-distance")
+def _(r, n):
+    alpha = LOWER[:r.choice([2, 4, 26])]
+    a = "".join(r.choice(alpha) for _ in range(r.randint(1, n)))
+    b = "".join(r.choice(alpha) for _ in range(r.randint(1, n)))
+    if r.random() < 0.3:  # B = A with a few edits
+        b = list(a)
+        for _ in range(r.randint(0, 3)):
+            b[r.randrange(len(b))] = r.choice(alpha)
+        b = "".join(b)
+    return f"{a}\n{b}\n"
+
+
+@gen("inventory-restock")
+def _(r, n):
+    top = r.choice([10, 100, 10**6])
+    s, t, q = r.randint(0, top), r.randint(0, top), r.randint(0, top)
+    return f"{n} {s} {t} {q}\n{' '.join(str(r.randint(0, top)) for _ in range(n))}\n"
+
+
+@gen("minimum-loading-docks")
+def _(r, n):
+    pairs = []
+    for _ in range(n):
+        a = r.randint(0, r.choice([10, 2359]))
+        pairs.append((a, min(2359, a + r.randint(0, r.choice([0, 30, 120, 2359])))))
+    return f"{n}\n{' '.join(str(a) for a, _ in pairs)}\n{' '.join(str(b) for _, b in pairs)}\n"
+
+
+def _sizes(r, count):
+    """Edge cases first, then mostly small, some medium and a few large inputs."""
+    base = [1] * 4 + [2] * 4
+    base += [r.randint(3, 12) for _ in range(55)]
+    base += [r.randint(13, 60) for _ in range(28)]
+    base += [r.randint(100, 400) for _ in range(9)]
+    while len(base) < count:
+        base.append(r.randint(1, 60))
+    return base
+
+
+def add_generated_tests(p):
+    """Top a problem up to MIN_HIDDEN_TESTS hidden tests (new inputs only, outputs from the solver)."""
+    solve = p["_solve"]
+    seen = {inp for inp, _, _ in p["tests"]}
+    hidden = sum(1 for t in p["tests"] if t[2])
+    if p["slug"] in EXHAUSTIVE:
+        new = [inp for inp in EXHAUSTIVE[p["slug"]] if inp not in seen]
+    else:
+        fn = GENERATORS.get(p["slug"])
+        assert fn, f"{p['slug']}: add a @gen generator so it gets {MIN_HIDDEN_TESTS}+ hidden tests"
+        r = random.Random(f"extra-tests:{p['slug']}")  # own stream: older tests stay byte-identical
+        new = []
+        for size in _sizes(r, 4 * MIN_HIDDEN_TESTS):
+            if hidden + len(new) >= MIN_HIDDEN_TESTS:
+                break
+            inp = fn(r, size)
+            if inp not in seen:
+                seen.add(inp)
+                new.append(inp)
+    p["tests"] += [(inp, solve(inp), True) for inp in new]
+
 
 def main():
     slugs = [p["slug"] for p in PROBLEMS]
     assert len(slugs) == len(set(slugs)), "duplicate slug"
+    unused = set(GENERATORS) - set(slugs)
+    assert not unused, f"generator for unknown problem: {unused}"
+    for p in PROBLEMS:
+        add_generated_tests(p)
+        hidden = sum(1 for t in p["tests"] if t[2])
+        need = len(EXHAUSTIVE[p["slug"]]) - 2 if p["slug"] in EXHAUSTIVE else MIN_HIDDEN_TESTS
+        assert hidden >= need, f"{p['slug']}: only {hidden} hidden tests"
+        assert all(out.strip() for _, out, _ in p["tests"]), f"{p['slug']}: empty expected output"
+        del p["_solve"]
     OUT.write_text(json.dumps(PROBLEMS, separators=(",", ":")), encoding="utf-8")
     by_company = Counter(p["company"] for p in PROBLEMS)
     print(f"Wrote {len(PROBLEMS)} problems to {OUT}: {dict(by_company)}")

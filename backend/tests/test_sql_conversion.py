@@ -116,13 +116,15 @@ def test_rejected_questions_only_listed_when_asked(client, admin, candidate):
 def test_filters_pagination_order_and_search(client, admin, candidate):
     ids = [_create(client, admin, question_text=f"Conversion paging question number {n}")["id"] for n in range(5)]
     _create(client, admin, topic="Other Conversion Topic", difficulty="hard")
-    seen = []
-    for page in (1, 2, 3):
-        r = client.get("/questions", params={"topic": "CONVERSION TOPIC", "page": page, "page_size": 2},
-                       headers=candidate).json()
-        assert r["total"] == 5 and r["page"] == page and r["page_size"] == 2
-        seen += [i["id"] for i in r["items"]]
-    assert seen == ids  # ordered by id, no duplicates across pages
+    for who, ordered in ((candidate, False), (admin, True)):
+        seen = []
+        for page in (1, 2, 3):
+            r = client.get("/questions", params={"topic": "CONVERSION TOPIC", "page": page, "page_size": 2},
+                           headers=who).json()
+            assert r["total"] == 5 and r["page"] == page and r["page_size"] == 2
+            seen += [i["id"] for i in r["items"]]
+        # admin: ordered by id; candidate: a personal scrambled order. Either way no duplicates across pages.
+        assert (seen == ids) if ordered else (sorted(seen) == ids)
     r = client.get("/questions", params={"topic": "conversion topic", "page": 9, "page_size": 2}, headers=candidate)
     assert r.json()["items"] == [] and r.json()["total"] == 5
     r = client.get("/questions", params={"q": "paging question number 3", "difficulty": "easy"}, headers=candidate)

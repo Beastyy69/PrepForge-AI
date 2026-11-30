@@ -4,6 +4,9 @@ import { Camera, CameraOff, Eye, Lightbulb, Users } from "lucide-react";
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { Alert, Button } from "@/components/ui";
 import { cn } from "@/lib/utils";
+import { AWAY_MESSAGES, FocusTracker, poseFromLandmarks, type AwayReason, type Pose } from "./focus-math";
+
+const fmt = (n: number) => (n >= 0 ? "+" : "") + n.toFixed(2);
 
 // Face landmark model from Google's official MediaPipe model storage (loaded only after consent).
 const MODEL_URL =
@@ -38,11 +41,32 @@ export type FocusIssue = "no_face" | "multiple_faces" | "looking_away";
 export type FocusAlert = { kind: FocusIssue; message: string } | null;
 
 const ISSUES: Record<FocusIssue, { afterMs: number; message: string }> = {
-  no_face: { afterMs: 3000, message: "I can't see you. Please come back in front of the camera." },
-  multiple_faces: { afterMs: 2000, message: "More than one person is in view. Please make sure you are alone for the interview." },
-  looking_away: { afterMs: 3000, message: "Please focus on the screen." },
+  no_face: { afterMs: 2500, message: "I can't see you. Please come back in front of the camera and pay attention." },
+  multiple_faces: { afterMs: 1500, message: "Someone else is in view. Please make sure you are alone for the interview." },
+  looking_away: { afterMs: 2000, message: "Please pay attention and focus on the screen." },
 };
-const VOICE_COOLDOWN_MS = 10_000;
+const VOICE_COOLDOWN_MS = 8_000;
+// Issue abhi bhi hai to har itne ms baad dobara yaad dilao (pehle sirf ek baar bolta tha).
+const REPEAT_MS = 8_000;
+
+// Mic record ho raha ho to bolne ki jagah chhoti beep (TTS ki awaaz answer ke transcript me na aaye).
+let audioCtx: AudioContext | null = null;
+function beep() {
+  try {
+    audioCtx ??= new AudioContext();
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.frequency.value = 880;
+    gain.gain.setValueAtTime(0.0001, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.15, audioCtx.currentTime + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.25);
+    osc.connect(gain).connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + 0.3);
+  } catch {
+    /* audio blocked: the on-screen reminder still shows */
+  }
+}
 
 type Counters = {
   samples: number;
@@ -55,7 +79,23 @@ type Counters = {
   reminders: number;
   start: number;
 };
-type Live = { faces: number; centered: boolean; lowLight: boolean; lookingAway: boolean; ready: boolean };
+type Live = {
+  faces: number;
+  centered: boolean;
+  lowLight: boolean;
+  lookingAway: boolean;
+  ready: boolean;
+  calibrated: boolean;
+  reason: AwayReason | null;
+  delta: Pose | null;
+};
+const LIVE_EMPTY: Live = { faces: 0, centered: false, lowLight: false, lookingAway: false, ready: false, calibrated: false, reason: null, delta: null };
+const REASON_CHIP: Record<AwayReason, string> = {
+  head_turned: "Head turned away",
+  head_down: "Looking down",
+  head_up: "Looking up",
+  eyes_away: "Eyes off screen",
+};
 
 /**
  * Camera monitor. Everything runs in this browser:
@@ -87,10 +127,12 @@ export const CameraCheck = forwardRef<
   const [on, setOn] = useState(false);
   const [overlay, setOverlay] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
-  const [live, setLive] = useState<Live>({ faces: 0, centered: false, lowLight: false, lookingAway: false, ready: false });
+  const [live, setLive] = useState<Live>(LIVE_EMPTY);
   const counters = useRef<Counters | null>(null);
   const stream = useRef<MediaStream | null>(null);
   const loop = useRef<number | null>(null);
+  // Har start() ka number: React dev me effect do baar chalta hai; purana start khud band ho jaaye.
+  const runId = useRef(0);
   // Latest props for the detection loop (avoids restarting the camera on every change).
   const opts = useRef({ overlay, strict, muteVoice, onAlert });
   useEffect(() => {
@@ -98,6 +140,7 @@ export const CameraCheck = forwardRef<
   });
 
   function stop() {
+    runId.current += 1;
     if (loop.current) clearTimeout(loop.current);
     loop.current = null;
     stream.current?.getTracks().forEach((t) => t.stop());
@@ -134,16 +177,24 @@ export const CameraCheck = forwardRef<
   }));
 
   async function start() {
+    const myRun = ++runId.current;
+    const stale = () => myRun !== runId.current;
     setStatus(null);
     filterTfliteInfo();
+    let camStream: MediaStream;
     try {
-      stream.current = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 } });
+      camStream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 } });
     } catch {
-      setStatus("Camera permission was denied or no camera was found. The interview continues without it.");
+      if (!stale()) setStatus("Camera permission was denied or no camera was found. The interview continues without it.");
       return;
     }
+    if (stale()) {
+      camStream.getTracks().forEach((t) => t.stop()); // a newer start() or stop() won
+      return;
+    }
+    stream.current = camStream;
     const v = video.current!;
-    v.srcObject = stream.current;
+    v.srcObject = camStream;
     await v.play();
     setOn(true);
     counters.current ??= { samples: 0, visible: 0, multiple: 0, centered: 0, lowLight: 0, away: 0, interruptions: 0, reminders: 0, start: Date.now() };
@@ -159,9 +210,13 @@ export const CameraCheck = forwardRef<
         outputFaceBlendshapes: false, // expression data is never used
       });
     } catch {
-      setStatus("Face detection could not load (offline or blocked). Only the lighting check is active.");
+      setStatus("Face detection could not load (offline or blocked). Focus reminders are off; only the lighting check is active.");
     }
-    if (!stream.current) return; // stopped while loading
+    if (stale() || !stream.current) {
+      landmarker?.close();
+      return; // stopped (or restarted) while loading
+    }
+    const tracker = new FocusTracker();
 
     const small = document.createElement("canvas");
     small.width = 32;
@@ -172,10 +227,29 @@ export const CameraCheck = forwardRef<
     let issue: FocusIssue | null = null;
     let issueSince = 0;
     let alerted = false;
+    let lastAlert = 0;
     let lastSpoken = 0;
 
+    // AI interviewer bol ke warning deta hai - har baar, answer dete waqt bhi (user ki demand).
+    const remind = (kind: FocusIssue, message: string, now: number, c: Counters) => {
+      c.reminders += 1;
+      lastAlert = now;
+      opts.current.onAlert?.({ kind, message });
+      const synth = typeof window !== "undefined" ? window.speechSynthesis : undefined;
+      if (!synth || opts.current.muteVoice) {
+        beep(); // interviewer voice is muted (or TTS unavailable): still give an audible cue
+        return;
+      }
+      if (now - lastSpoken < VOICE_COOLDOWN_MS) return;
+      lastSpoken = now;
+      const u = new SpeechSynthesisUtterance(message);
+      u.rate = 1.05;
+      // If the interviewer is reading a question, the warning is queued right after it (not dropped).
+      synth.speak(u);
+    };
+
     const tick = () => {
-      if (!stream.current || !counters.current) return;
+      if (stale() || !stream.current || !counters.current) return;
       const c = counters.current;
       const now = Date.now();
 
@@ -189,6 +263,8 @@ export const CameraCheck = forwardRef<
       let faces = 0;
       let centered = false;
       let lookingAway = false;
+      let reason: AwayReason | null = null;
+      let delta: Pose | null = null;
       const ctx = canvas.current?.getContext("2d");
       if (ctx && canvas.current) {
         canvas.current.width = v.videoWidth;
@@ -206,12 +282,12 @@ export const CameraCheck = forwardRef<
           const cy = (Math.min(...ys) + Math.max(...ys)) / 2;
           const width = Math.max(...xs) - Math.min(...xs);
           centered = Math.abs(cx - 0.5) < 0.18 && Math.abs(cy - 0.45) < 0.22 && width > 0.18 && width < 0.75;
-          // Head direction from geometry: nose tip (1) between the cheeks (234, 454)
-          // and between forehead (10) and chin (152). ~0.5 means facing the camera.
-          const nose = pts[1];
-          const yaw = (nose.x - pts[234].x) / (pts[454].x - pts[234].x || 1);
-          const pitch = (nose.y - pts[10].y) / (pts[152].y - pts[10].y || 1);
-          lookingAway = yaw < 0.25 || yaw > 0.75 || pitch < 0.3 || pitch > 0.75;
+          // Head turn / tilt + eye direction, compared with this user's own normal pose (see focus-math.ts).
+          // Pehle fixed 0.25/0.75 limits the: ~40 degree ghoomne pe hi pakadta tha, aur aankhein dekhta hi nahi tha.
+          const pose = poseFromLandmarks(pts);
+          reason = faces === 1 ? tracker.update(pose) : null;
+          delta = tracker.calibrated ? tracker.delta(pose) : null;
+          lookingAway = reason !== null;
           if (opts.current.overlay && ctx) {
             ctx.fillStyle = "rgba(125,149,255,0.85)";
             for (const face of res.faceLandmarks)
@@ -236,22 +312,19 @@ export const CameraCheck = forwardRef<
           issue = current;
           issueSince = now;
           alerted = false;
-        } else if (issue && !alerted && now - issueSince >= ISSUES[issue].afterMs) {
-          alerted = true;
-          if (opts.current.strict) {
-            c.reminders += 1;
-            opts.current.onAlert?.({ kind: issue, message: ISSUES[issue].message });
-            const synth = typeof window !== "undefined" ? window.speechSynthesis : undefined;
-            if (synth && !opts.current.muteVoice && !synth.speaking && now - lastSpoken > VOICE_COOLDOWN_MS) {
-              lastSpoken = now;
-              const u = new SpeechSynthesisUtterance(ISSUES[issue].message);
-              u.rate = 1;
-              synth.speak(u);
-            }
+        } else if (issue && opts.current.strict) {
+          const due = alerted ? now - lastAlert >= REPEAT_MS : now - issueSince >= ISSUES[issue].afterMs;
+          if (due) {
+            alerted = true;
+            const message = issue === "looking_away" && reason ? AWAY_MESSAGES[reason] : ISSUES[issue].message;
+            remind(issue, message, now, c);
           }
+        } else if (issue && !opts.current.strict && alerted) {
+          opts.current.onAlert?.(null); // reminders switched off mid-issue
+          alerted = false;
         }
       }
-      setLive({ faces, centered, lowLight, lookingAway, ready: !!landmarker });
+      setLive({ faces, centered, lowLight, lookingAway, ready: !!landmarker, calibrated: tracker.calibrated, reason, delta });
       loop.current = window.setTimeout(tick, 400);
     };
     tick();
@@ -264,8 +337,13 @@ export const CameraCheck = forwardRef<
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const focusLabel =
+    live.faces === 0 ? "Face not visible"
+    : live.reason ? REASON_CHIP[live.reason]
+    : !live.calibrated ? "Calibrating: look at the screen"
+    : "Focused";
   const chips = [
-    { icon: Eye, label: live.faces === 0 ? "Face not visible" : live.lookingAway ? "Looking away" : "Focused", ok: live.faces >= 1 && !live.lookingAway },
+    { icon: Eye, label: focusLabel, ok: live.faces >= 1 && !live.lookingAway },
     { icon: Users, label: live.faces > 1 ? `${live.faces} people in view` : "Only you", ok: live.faces <= 1 },
     { icon: Lightbulb, label: live.lowLight ? "Low light" : "Lighting ok", ok: !live.lowLight },
   ];
@@ -304,6 +382,16 @@ export const CameraCheck = forwardRef<
               </li>
             ))}
           </ul>
+        )}
+        {on && !live.ready && (
+          <span className="absolute right-2 top-2 max-w-[75%] rounded bg-black/70 px-2 py-1 text-right text-[11px] text-white" role="status">
+            {status ?? "Starting face detection..."}
+          </span>
+        )}
+        {on && overlay && live.delta && (
+          <span className="absolute left-2 top-2 rounded bg-black/70 px-2 py-1 font-mono text-[10px] leading-tight text-white" aria-hidden>
+            turn {fmt(live.delta.yaw)} · tilt {fmt(live.delta.pitch)} · eyes {live.delta.gaze === null ? "n/a" : fmt(live.delta.gaze)}
+          </span>
         )}
         {on && (
           <label className="absolute bottom-2 right-2 flex items-center gap-1.5 rounded bg-black/60 px-2 py-0.5 text-[11px] text-white">

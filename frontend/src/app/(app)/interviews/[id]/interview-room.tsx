@@ -81,7 +81,8 @@ export function InterviewRoom({ id }: { id: number }) {
   const [busy, setBusy] = useState(false);
   const [readAloud, setReadAloud] = useState(false);
   const [strict, setStrict] = useState(true);
-  const [recording, setRecording] = useState(false);
+  // Focus warnings no longer pause while recording (they follow the interviewer mute button instead).
+  const [, setRecording] = useState(false);
   const [focusAlert, setFocusAlert] = useState<FocusAlert>(null);
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [disconnected, setDisconnected] = useState(false);
@@ -241,7 +242,10 @@ export function InterviewRoom({ id }: { id: number }) {
       {focusAlert && (
         <div className="flex max-w-lg items-center gap-3 rounded-lg border border-amber-400/50 bg-amber-100 px-4 py-3 text-sm font-medium text-neutral-900 shadow-lg">
           <AlertTriangle className="h-5 w-5 shrink-0 text-amber-600" aria-hidden />
-          {focusAlert.message}
+          <span>
+            <span className="mr-1.5 text-xs font-semibold uppercase tracking-wide text-amber-700">AI Interviewer</span>
+            {focusAlert.message}
+          </span>
         </div>
       )}
     </div>
@@ -415,7 +419,7 @@ export function InterviewRoom({ id }: { id: number }) {
                   label="You"
                   autoStart
                   strict={strict}
-                  muteVoice={recording}
+                  muteVoice={!readAloud}
                   onAlert={setFocusAlert}
                   onActiveChange={setCamOn}
                 />
@@ -598,7 +602,7 @@ export function InterviewRoom({ id }: { id: number }) {
             <h2 className="mb-3 text-sm font-semibold">Camera</h2>
             {session.camera_consent ? (
               <>
-                <CameraCheck ref={camera} autoStart strict={strict} muteVoice={recording} onAlert={setFocusAlert} />
+                <CameraCheck ref={camera} autoStart strict={strict} muteVoice={!readAloud} onAlert={setFocusAlert} />
                 <label className="mt-3 flex items-start gap-2 text-sm">
                   <input type="checkbox" className="mt-1" checked={strict} onChange={(e) => setStrict(e.target.checked)} />
                   <span>

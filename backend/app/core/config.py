@@ -44,20 +44,6 @@ class Settings(AISettings):
     auth_cookie_name: str = "pf_access"
     auth_cookie_secure: bool = False  # set true behind HTTPS in production
 
-    # --- Email verification (OTP) ---
-    # console = code terminal/log me print (sirf development) | memory = tests
-    # smtp = koi bhi SMTP server | brevo / resend = HTTP API (Render free plan SMTP ports block karta hai)
-    email_provider: str = "console"
-    email_from: str = ""  # e.g. "PrepForge AI <no-reply@yourdomain.com>" - provider pe verified sender
-    email_api_key: str = ""  # brevo / resend API key
-    smtp_host: str = ""
-    smtp_port: int = 587
-    smtp_user: str = ""
-    smtp_password: str = ""
-    email_code_minutes: int = Field(default=10, ge=1, le=60)
-    email_code_max_attempts: int = Field(default=5, ge=1, le=20)
-    email_code_resend_seconds: int = Field(default=60, ge=0, le=3600)
-
     # --- HTTP ---
     cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:3000"])
     rate_limit_auth_per_minute: int = 10

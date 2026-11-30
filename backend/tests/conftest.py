@@ -43,7 +43,6 @@ os.environ.update(
         "NVIDIA_API_KEY": "",
         "LOG_LEVEL": "WARNING",
         "QUESTION_BATCH_AUTO_GENERATE": "false",  # no background batch threads during tests
-        "EMAIL_PROVIDER": "memory",  # verification emails go to app.core.email.outbox
     }
 )
 
@@ -136,29 +135,16 @@ def client(db):
     app.dependency_overrides[pg.get_db] = request_db
     limiter.enabled = False
     limiter.reset()
-    from app.core.email import outbox
-
-    outbox.clear()
     with TestClient(app) as c:
         yield c
     app.dependency_overrides.clear()
     limiter.enabled = True
 
 
-# Outbox me is email pe gaya sabse naya verification code.
-def last_code(email: str) -> str:
-    from app.core.email import outbox
-
-    mail = next(m for m in reversed(outbox) if m["to"] == email.lower())
-    return mail["subject"].split()[0]
-
-
-# Test user banao (register + email code verify) aur uska token header do.
+# Test user banao (register = seedha login) aur uska token header do.
 def _register(client, email, password="Passw0rd!", name="Test User"):
     r = client.post("/auth/register", json={"email": email, "password": password, "full_name": name})
     assert r.status_code == 201, r.text
-    r = client.post("/auth/verify-email", json={"email": email, "code": last_code(email)})
-    assert r.status_code == 200, r.text
     client.cookies.clear()  # use explicit headers in tests
     return {"Authorization": f"Bearer {r.json()['access_token']}"}
 

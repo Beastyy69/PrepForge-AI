@@ -70,8 +70,8 @@ export default function AdminPage() {
       {tab === "overview" && <OverviewPanel onOpen={open} />}
       {tab === "pool" && <PoolPanel />}
       {tab === "questions" && <QuestionsPanel />}
-      {tab === "reports" && <div className="grid gap-4 lg:grid-cols-3"><ReportsPanel /></div>}
-      {tab === "generator" && <div className="grid gap-4 lg:grid-cols-3"><GeneratorPanel /></div>}
+      {tab === "reports" && <div className="grid grid-cols-1 gap-4 lg:grid-cols-3 *:min-w-0"><ReportsPanel /></div>}
+      {tab === "generator" && <div className="grid grid-cols-1 gap-4 lg:grid-cols-3 *:min-w-0"><GeneratorPanel /></div>}
       {tab === "companies" && <CompaniesPanel />}
       {tab === "users" && <UsersPanel />}
       {tab === "tools" && <ToolsPanel />}

@@ -64,7 +64,7 @@ export function ToolsPanel() {
   return (
     <>
       {msg && <Alert tone={msg.tone} className="mb-4">{msg.text}</Alert>}
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3 *:min-w-0">
         <Card>
           <CardTitle>Vector index</CardTitle>
           <pre className="mt-2 overflow-x-auto rounded bg-surface-muted p-2 text-xs">{JSON.stringify(status.data, null, 2)}</pre>

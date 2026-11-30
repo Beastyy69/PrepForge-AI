@@ -42,7 +42,7 @@ export function OverviewPanel({ onOpen }: { onOpen: (tab: string) => void }) {
         <Stat label="Open reports" value={o.data.open_reports} hint="Wrong-answer reports waiting for review" />
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3 *:min-w-0">
         <Card>
           <CardTitle>Active batch</CardTitle>
           {batch ? (

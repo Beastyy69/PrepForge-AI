@@ -95,7 +95,7 @@ export function GeneratorPanel() {
     <Card className="lg:col-span-3">
       <CardTitle className="flex items-center gap-2"><Sparkles className="h-4 w-4 text-primary" aria-hidden /> Generate company-style questions</CardTitle>
       <p className="mt-1 text-sm text-muted">
-        Maths topics use templates (answers calculated exactly by code). Code-output topics are run in the Judge0 sandbox and the
+        Maths topics use templates (answers calculated exactly by code). Code-output topics are run in the code sandbox and the
         real output is the key. Other topics use the NVIDIA model: a matching published source wins; otherwise it is saved only
         if independent AI solves agree. Questions go live after these checks. Aim for 50+ per company topic.
       </p>
@@ -112,9 +112,10 @@ export function GeneratorPanel() {
         <Field label="Topic" htmlFor="g-topic">
           <Select id="g-topic" value={topic} onChange={(e) => setTopic(e.target.value)}>
             <option value="">Choose...</option>
-            {topics.data?.sections.map((s) => (
+            {topics.data?.sections.map((s, i, all) => (
               <optgroup key={s.name} label={s.name}>
-                {s.topics.map((t) => (
+                {/* A topic in two sections (e.g. Number system) is the same generator: list it once. */}
+                {s.topics.filter((t) => !all.slice(0, i).some((p) => p.topics.some((x) => x.topic === t.topic))).map((t) => (
                   <option key={t.topic} value={t.topic} disabled={!t.available}>
                     {t.topic} · {t.method === "template" ? "template" : t.method === "code" ? "code (sandbox)" : "AI"} · {t.questions} saved
                   </option>

@@ -2,6 +2,7 @@
 
 import { motion } from "motion/react";
 import Link from "next/link";
+import { BackendStatus } from "@/components/layout/backend-status";
 import { CinematicBackground } from "@/components/motion/cinematic-background";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -216,6 +217,7 @@ function AuthShell({ children }: { children: React.ReactNode }) {
       <Card className="w-full p-6 shadow-lg">
         <Link href="/" className="text-sm font-semibold">PrepForge AI</Link>
         {children}
+        <BackendStatus className="mt-6 border-t border-border pt-4" />
       </Card>
       </motion.div>
       </div>

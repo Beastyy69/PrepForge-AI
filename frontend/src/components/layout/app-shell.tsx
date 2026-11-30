@@ -19,6 +19,7 @@ import { motion } from "motion/react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { BackendStatus } from "@/components/layout/backend-status";
 import { NotificationsBell } from "@/components/layout/notifications";
 import { Alert, Button, Spinner } from "@/components/ui";
 import { useAuth } from "@/lib/auth";
@@ -51,7 +52,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return (
       <main id="main" className="mx-auto max-w-lg p-8">
         <Alert tone="danger" title="Cannot reach the PrepForge server">
-          <p>The backend API is not responding. Start it with uvicorn and try again.</p>
+          <p>The backend API is not responding. It may be asleep, so it is being woken up automatically (can take up to a minute).</p>
+          <BackendStatus className="mt-3" onOnline={refresh} />
           <Button className="mt-3" variant="secondary" size="sm" onClick={refresh}>Retry</Button>
         </Alert>
       </main>
@@ -103,6 +105,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div className="border-t border-border pt-4">
           <p className="truncate px-3 text-sm font-medium">{user?.full_name}</p>
           <p className="truncate px-3 text-xs text-muted">{user?.email}</p>
+          <BackendStatus compact className="mt-2" />
           <div className="mt-2">
             <NotificationsBell />
           </div>

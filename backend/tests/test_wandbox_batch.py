@@ -93,10 +93,10 @@ def test_compile_error_reported_once(monkeypatch):
     assert "PfUserMain" not in r[0]["compile_output"] and "Main" in r[0]["compile_output"]
 
 
-def test_submit_through_api_uses_one_wandbox_request(client, candidate, monkeypatch):
+def test_submit_through_api_batches_wandbox_requests(client, candidate, monkeypatch):
     monkeypatch.setattr(settings, "code_runner", "wandbox")
     detail = client.get("/coding/problems/count-vowels", headers=candidate).json()
-    assert len(detail["sample_tests"]) + detail["hidden_test_count"] == 5
+    assert len(detail["sample_tests"]) + detail["hidden_test_count"] == 102
 
     # a correct "program": the fake sandbox answers every case with the right vowel count
     def fake_batch(language, source, inputs, time_limit, stop):
@@ -107,6 +107,79 @@ def test_submit_through_api_uses_one_wandbox_request(client, candidate, monkeypa
     monkeypatch.setattr(wandbox, "run_batch", lambda *a: calls.append(a) or fake_batch(*a))
     r = client.post("/coding/problems/count-vowels/submit", json={"language": "python", "source_code": "..."},
                     headers=candidate).json()
-    assert r["status"] == "accepted" and r["passed"] == r["total"] == 5
-    assert len(calls) == 1 and len(calls[0][2]) == 5 and calls[0][4] is True  # one request, all tests, stop on fail
+    assert r["status"] == "accepted" and r["passed"] == r["total"] == 102
+    # 102 tests go in chunks of WANDBOX_CHUNK (26) -> 4 requests, every test sent once, stop on fail
+    assert len(calls) == 4 and sum(len(c[2]) for c in calls) == 102 and all(c[4] is True for c in calls)
     assert judge0.provider_name() == "wandbox"
+
+
+def _fake_seq(monkeypatch, replies):
+    sent = []
+    monkeypatch.setattr(wandbox, "_compilers", dict(wandbox._FALLBACK))
+    monkeypatch.setattr(wandbox.time, "sleep", lambda s: None)
+
+    def fake_post(url, json, timeout):
+        sent.append(json)
+        return httpx.Response(200, json=replies[len(sent) - 1], request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(wandbox.httpx, "post", fake_post)
+    return sent
+
+
+def test_cut_off_reply_reruns_the_missing_tests(monkeypatch):
+    # Wandbox cut the reply mid-frame (~128 KB cap): tests 2-3 did not fail, they are run again
+    first = "\n".join([_frame(0, "exit", 0, "a"), _frame(1, "exit", 0, "b"), "PFCASE 2 exit 0 Yw"])
+    second = "\n".join([_frame(0, "exit", 0, "c"), _frame(1, "exit", 0, "d")]) + "\n"
+    sent = _fake_seq(monkeypatch, [{"status": "0", "program_output": first},
+                                   {"status": "0", "program_output": second}])
+    r = wandbox.run_batch("python", "x", ["1", "2", "3", "4"], 2.0, True)
+    assert [x["stdout"] for x in r] == ["a", "b", "c", "d"] and all(x["status"] == "accepted" for x in r)
+    assert len(sent) == 2 and sent[1]["stdin"].startswith("2\n")  # only the two missing tests re-sent
+
+
+def test_single_test_output_over_the_cap_is_reported(monkeypatch):
+    _fake_seq(monkeypatch, [{"status": "0", "program_output": "PFCASE 0 exit 0 " + "QUJD" * 32000}])
+    r = wandbox.run_batch("python", "x", ["1", "2"], 2.0, True)
+    assert r[0]["status"] == "runtime_error" and "Output too large" in r[0]["stderr"] and r[1] is None
+
+
+def test_chunks_follow_expected_output_size():
+    small = judge0._wandbox_chunks(["x"] * 60, ["1"] * 60)
+    assert [len(c) for c in small] == [26, 26, 8]
+    mid = judge0._wandbox_chunks(["x"] * 20, ["9" * 8_000] * 20)  # sent in full: ~10.7 KB of base64 each
+    assert [len(c) for c in mid] == [9, 9, 2]
+    big = judge0._wandbox_chunks(["x"] * 30, ["9" * 40_000] * 30)  # over HASH_OVER: only hash + 1 KB preview
+    assert [len(c) for c in big] == [26, 4]
+
+
+def test_long_stdout_comes_back_as_hash_and_is_compared_by_hash():
+    expected = "\n".join(str(i) for i in range(5000))
+    printed = "\n" + "\n".join(f"{i}  \t" for i in range(5000)) + "\n\n"  # extra whitespace is ignored
+    h = wandbox.output_hash(printed)
+    assert h == wandbox.output_hash(expected) and h != wandbox.output_hash(expected + "1")
+    frames = wandbox._parse_frames(f"PFCASE 0 exit 0 #{h}:{_b64(printed[:1024])} -\n")
+    r = wandbox._frame_result("python", *frames[0])
+    assert r["stdout_hash"] == h and r["stdout"] == printed[:1024]
+    assert judge0.output_matches(r, expected) and not judge0.output_matches(r, expected + "1")
+    assert judge0.output_matches({"stdout": " 1 \n2\n\n"}, "1\n2")  # short outputs: normal comparison
+
+
+def test_harnesses_hash_long_output_in_every_language():
+    for language, source in (("python", "x"), ("cpp", "int main(){}"), ("c", "int main(){}"),
+                             ("java", "public class Main {}")):
+        code = wandbox._batch_payload(language, source, ["1"], 2.0, True)["code"]
+        assert str(wandbox.HASH_OVER) in code and "cbf29ce484222325" in code.lower(), language
+
+
+def test_wrong_first_chunk_stops_after_one_request(monkeypatch):
+    monkeypatch.setattr(settings, "code_runner", "wandbox")
+    calls = []
+
+    def fake_batch(language, source, inputs, time_limit, stop):
+        calls.append(len(inputs))
+        return [{"status_id": 0, "status": "accepted", "stdout": "wrong", "stderr": "", "compile_output": "",
+                 "time": None, "memory": None} for _ in inputs]
+
+    monkeypatch.setattr(wandbox, "run_batch", fake_batch)
+    r = judge0.run_many("python", "x", ["i"] * 100, 2.0, 128000, stop=True, expected=["right"] * 100)
+    assert calls == [26] and len(r) == 100 and r[26:] == [None] * 74

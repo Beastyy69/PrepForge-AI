@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import { BackendKeepAlive } from "@/components/layout/backend-status";
 import { MotionProvider } from "@/components/motion/motion-provider";
 import { AuthProvider } from "@/lib/auth";
 import "./globals.css";
@@ -19,6 +20,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-50 focus:rounded focus:bg-surface focus:p-2">
           Skip to content
         </a>
+        <BackendKeepAlive />
         <MotionProvider>
           <AuthProvider>{children}</AuthProvider>
         </MotionProvider>

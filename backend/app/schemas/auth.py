@@ -37,28 +37,6 @@ class LoginRequest(BaseModel):
     password: str = Field(min_length=1, max_length=72)
 
 
-# Register ke baad: account bana, ab email pe aaya code daalo.
-class VerificationRequired(BaseModel):
-    verification_required: bool = True
-    email: str
-    message: str
-
-
-# Email + 6-digit code.
-class VerifyEmailRequest(BaseModel):
-    email: EmailStr
-    code: str = Field(pattern=r"^\d{6}$")
-
-    @field_validator("code", mode="before")
-    @classmethod
-    def strip_code(cls, value):
-        return value.strip().replace(" ", "") if isinstance(value, str) else value
-
-
-class ResendCodeRequest(BaseModel):
-    email: EmailStr
-
-
 # User ki info jo response me jaati hai (password hash kabhi nahi).
 class UserOut(ORMModel):
     id: int

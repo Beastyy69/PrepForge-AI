@@ -237,3 +237,63 @@ def test_ai_question_without_id_is_matched_to_its_bank_question():
              {"question_id": 2, "question_text": "What happens when you type a URL into a browser?"}]
     assert match_candidate("Can you explain how a process differs from a thread in an OS?", cands) == 1
     assert match_candidate("Design a URL shortening service like bit.ly.", cands) is None
+
+
+# ---------- practice mode: explain after a wrong / "I don't know" answer ----------
+
+def _answer(client, headers, s, text=None, skipped=False):
+    body = {"skipped": True} if skipped else {"answer_text": text}
+    r = client.post(f"/interviews/{s['id']}/answer", json=body, headers=headers)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_dont_know_gets_explanation_then_related_question(client, candidate):
+    s = client.post("/interviews", json={"interview_type": "technical", "max_questions": 3}, headers=candidate).json()
+    s = _answer(client, candidate, s, "I don't know")
+    first, nxt = s["turns"][0], s["turns"][-1]
+    assert first["evaluation"]["struggled"] is True
+    assert len(first["evaluation"]["explanation"]) > 20
+    assert nxt["kind"] == "follow_up" and nxt["answer"] is None
+    assert nxt["sources"][0]["purpose"] == "check_understanding"
+
+    # Stuck again on the related question -> explained, then straight to the next MAIN question.
+    s = _answer(client, candidate, s, "pata nahi")
+    assert s["turns"][-2]["evaluation"]["struggled"] is True
+    assert s["turns"][-1]["kind"] == "main"
+
+
+def test_skip_in_practice_explains_and_moves_on(client, candidate):
+    s = client.post("/interviews", json={"interview_type": "technical", "max_questions": 3}, headers=candidate).json()
+    s = _answer(client, candidate, s, skipped=True)
+    assert s["turns"][0]["evaluation"]["struggled"] is True and s["turns"][0]["evaluation"]["explanation"]
+    assert s["turns"][-1]["kind"] == "main"
+
+
+def test_realistic_mode_does_not_teach(client, candidate, db):
+    s = client.post("/interviews", json={"interview_type": "technical", "mode": "realistic", "max_questions": 3},
+                    headers=candidate).json()
+    s = _answer(client, candidate, s, "I don't know")
+    ev = db.fetch_value("SELECT evaluation FROM interview_turns WHERE session_id = %(s)s AND position = 0", {"s": s["id"]})
+    assert not ev.get("struggled")
+    assert all(src.get("purpose") != "check_understanding" for t in s["turns"] for src in t["sources"])
+
+
+def test_good_answer_is_not_treated_as_struggle(client, candidate):
+    s = client.post("/interviews", json={"interview_type": "technical", "max_questions": 3}, headers=candidate).json()
+    q = s["turns"][0]["question"]
+    good = (f"{q} For example, in my project I used this because it kept things simple; however the trade-off was "
+            "memory use. First I measured it, then I changed the design and the result was 40% faster overall.")
+    s = _answer(client, candidate, s, good)
+    assert not s["turns"][0]["evaluation"].get("struggled")
+
+
+def test_dont_know_detection():
+    from prepforge_ai.interview.interview_ai import is_dont_know
+
+    for t in ["I don't know", "i dont know sorry", "No idea.", "pata nahi", "Not sure about this one", "skip"]:
+        assert is_dont_know(t), t
+    for t in ["", "A process is a running program with its own memory.",
+              "I don't know the exact number, but a thread shares memory with other threads in the same process "
+              "while a process has its own address space, so switching threads is cheaper."]:
+        assert not is_dont_know(t), t

@@ -22,7 +22,9 @@ from prepforge_ai.providers import stt
 from app.schemas.common import Message, Page
 from app.services.interviews import interview_report
 from prepforge_ai.interview import speech_metrics
-from prepforge_ai.interview.interview_ai import DISCLAIMER, RUBRIC, SCALE, TYPE_CATEGORIES, InterviewContext, get_interviewer, overall
+from prepforge_ai.interview.interview_ai import (
+    CHECK_UNDERSTANDING, DISCLAIMER, RUBRIC, SCALE, TYPE_CATEGORIES, InterviewContext, get_interviewer, is_dont_know, overall,
+)
 from app.services.search.retrieval import SearchFilters, get_retriever
 
 router = APIRouter(prefix="/interviews", tags=["interviews"])
@@ -254,8 +256,17 @@ def _bank_candidates(db, s: Record, company, resume: dict | None) -> list[dict]:
     return found
 
 
+# Score se: jawab galat tha? (NVIDIA correctness deta hai; mock nahi deta, tab relevance se.)
+def _answer_was_wrong(evaluation: dict) -> bool:
+    scores = evaluation.get("scores") or {}
+    correctness = scores.get("correctness")
+    if correctness is not None:
+        return correctness <= 2
+    return (scores.get("relevance") or 5) <= 1
+
+
 # Agla sawal banwao aur save karo (source bhi yaad rakho).
-def _ask_next(db, s: Record, want_follow_up=False, last_eval=None) -> Record:
+def _ask_next(db, s: Record, want_follow_up=False, last_eval=None, purpose: str | None = None) -> Record:
     interviewer = get_interviewer()
     ctx = _context(db, s, want_follow_up, last_eval)
     q, generated_by = interviewer.next_question(ctx)
@@ -276,6 +287,8 @@ def _ask_next(db, s: Record, want_follow_up=False, last_eval=None) -> Record:
             )
     if not sources:
         sources.append({"generated": True, "by": generated_by})
+    if purpose:
+        sources[0]["purpose"] = purpose  # e.g. "check_understanding": related question after an explanation
     # New question: no answer yet; asked_at gets its database default (now()).
     row = db.fetch_one(
         f"""
@@ -452,6 +465,13 @@ def answer(session_id: int, body: AnswerIn, db: DB, user: CurrentUser):
 
     interviewer = get_interviewer()
     ctx = _context(db, s, want_follow_up=True)
+    # Bank sawal ke key points (follow-up ho to uske main sawal ke) - scoring aur explanation dono me kaam aate hain.
+    bank_id = next((src.get("question_id") for src in (turn.sources or []) if src.get("question_id")), None)
+    if bank_id is None and turn.kind == "follow_up":
+        parent = next((t for t in reversed(s.turns) if t.kind == "main"), None)
+        bank_id = next((src.get("question_id") for src in (parent.sources or []) if src.get("question_id")), None) if parent else None
+    bank = db.fetch_one("SELECT explanation FROM questions WHERE id = %(id)s", {"id": bank_id}) if bank_id else None
+    key_points = bank["explanation"] if bank else None
     if body.skipped:
         evaluation = {
             "scores": {"relevance": 1, "correctness": None, "depth": 1, "structure": 1, "clarity": 1, "examples": 1},
@@ -463,16 +483,18 @@ def answer(session_id: int, body: AnswerIn, db: DB, user: CurrentUser):
         }
         evaluated_by = "rule:skipped"
     else:
-        bank_id = next((src.get("question_id") for src in (turn.sources or []) if src.get("question_id")), None)
-        if bank_id is None and turn.kind == "follow_up":
-            parent = next((t for t in reversed(s.turns) if t.kind == "main"), None)
-            bank_id = next((src.get("question_id") for src in (parent.sources or []) if src.get("question_id")), None) if parent else None
-        bank = db.fetch_one("SELECT explanation FROM questions WHERE id = %(id)s", {"id": bank_id}) if bank_id else None
-        key_points = bank["explanation"] if bank else None
         result, evaluated_by = interviewer.evaluate(ctx, turn.question_text, text, key_points)
         evaluation = result.model_dump()
     evaluation["evaluated_by"] = evaluated_by
     evaluation["disclaimer"] = DISCLAIMER
+
+    # Practice mode: galat ya "pata nahi" jawab -> AI samjhata hai (explanation), phir related sawal ya agla sawal.
+    struggled = s.mode == "practice" and (body.skipped or is_dont_know(text) or _answer_was_wrong(evaluation))
+    if struggled:
+        evaluation["struggled"] = True
+        evaluation["explanation"] = (evaluation.get("explanation") or key_points or evaluation.get("suggested_answer") or
+                                     "Review this topic: start with a one-line definition, then why it matters, then a small example.")
+        evaluation["follow_up_needed"] = False  # the explain -> check flow below replaces the normal follow-up
     turn.evaluation = evaluation
 
     # Agla step simple Python rules se decide hota hai (AI se nahi).
@@ -483,8 +505,22 @@ def answer(session_id: int, body: AnswerIn, db: DB, user: CurrentUser):
             break
         follow_ups_in_a_row += 1
     main_asked = sum(1 for t in s.turns if t.kind == "main")
+    was_check = any(src.get("purpose") == CHECK_UNDERSTANDING for src in (turn.sources or []))
     wants_follow_up = evaluation.get("follow_up_needed") and follow_ups_in_a_row < _max_follow_ups(s.mode)
-    if wants_follow_up and len(s.turns) < s.max_questions * 3:
+    if struggled and not body.skipped and not was_check and len(s.turns) < s.max_questions * 3:
+        # Pehli baar atka: samjhane ke baad usi concept pe ek aasaan related sawal.
+        focus = ("The candidate could not answer, so the correct answer was just explained to them: "
+                 f"{evaluation['explanation'][:600]} Ask ONE short, simpler question about this same concept to check "
+                 "that they understood it. Do not repeat the original question.")
+        _ask_next(db, s, want_follow_up=True, purpose=CHECK_UNDERSTANDING,
+                  last_eval={**evaluation, "purpose": CHECK_UNDERSTANDING, "follow_up_focus": focus[:900]})
+    elif struggled:
+        # Skip kiya, ya related sawal pe bhi atka: samjha diya, ab seedha agle sawal pe.
+        if main_asked < s.max_questions:
+            _ask_next(db, s)
+        else:
+            _finish(db, s)
+    elif wants_follow_up and len(s.turns) < s.max_questions * 3:
         _ask_next(db, s, want_follow_up=True, last_eval=evaluation)
     elif main_asked < s.max_questions:
         _ask_next(db, s)

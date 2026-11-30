@@ -34,6 +34,9 @@ type Evaluation = {
   suggested_answer: string;
   evaluated_by: string;
   skipped?: boolean;
+  /** Practice mode: set when the answer was wrong, "I don't know" or skipped. */
+  struggled?: boolean;
+  explanation?: string;
 };
 type Turn = {
   id: number;
@@ -41,7 +44,7 @@ type Turn = {
   kind: "main" | "follow_up";
   question: string;
   topic: string | null;
-  sources: { question_id?: number; source_type?: string; generated?: boolean; by?: string }[];
+  sources: { question_id?: number; source_type?: string; generated?: boolean; by?: string; purpose?: string }[];
   answer: string | null;
   generated_by: string;
   evaluation?: Evaluation;
@@ -141,10 +144,20 @@ export function InterviewRoom({ id }: { id: number }) {
 
   const current = session?.turns.find((t) => t.answer === null);
 
+  // The turn answered just before the current question: if the candidate struggled, the AI explains first.
+  const justAnswered = session?.turns.filter((t) => t.answer !== null).at(-1);
+  const teaching = justAnswered?.evaluation?.struggled && justAnswered.evaluation.explanation ? justAnswered : undefined;
+
   // Read each new question aloud (browser text-to-speech) and focus the answer box.
+  // After a wrong / "I don't know" answer (practice mode) the AI first speaks the explanation.
   useEffect(() => {
     if (!current) return;
-    if (readAloud) speak(current.question, setSpeaking);
+    if (readAloud) {
+      const intro = teaching
+        ? `Let me explain. ${teaching.evaluation!.explanation} ${isRelated(current) ? "Now, a related question." : "Let's move to the next question."} `
+        : "";
+      speak(intro + current.question, setSpeaking);
+    }
     answerBox.current?.focus({ preventScroll: true });
     return () => {
       window.speechSynthesis?.cancel();
@@ -426,10 +439,15 @@ export function InterviewRoom({ id }: { id: number }) {
               </div>
             </div>
 
+            {teaching && current && (
+              <div className="mx-auto mt-4 max-w-3xl">
+                <ExplanationCard turn={teaching} next={current} dark />
+              </div>
+            )}
             {captions && current && (
               <p className="mx-auto mt-4 max-w-3xl rounded-lg bg-black/70 px-4 py-3 text-center text-base leading-relaxed sm:text-lg" aria-live="polite">
                 <span className="mr-2 text-xs font-semibold uppercase tracking-wide text-slate-300">
-                  {current.kind === "follow_up" ? "Follow-up" : "Interviewer"}
+                  {questionLabel(current)}
                 </span>
                 {current.question}
               </p>
@@ -527,6 +545,8 @@ export function InterviewRoom({ id }: { id: number }) {
 
       <div className="mx-auto grid max-w-6xl gap-6 px-4 py-6 sm:px-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="space-y-5">
+          {teaching && current && <ExplanationCard turn={teaching} next={current} />}
+
           {/* Current question */}
           {current && (
             <section aria-labelledby="current-q" className="rounded-xl border border-border bg-surface p-5 sm:p-6">
@@ -538,7 +558,7 @@ export function InterviewRoom({ id }: { id: number }) {
                   <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
                     <span className="font-medium text-foreground">Interviewer</span>
                     <span>·</span>
-                    <span>{current.kind === "follow_up" ? "Follow-up question" : "New question"}</span>
+                    <span>{isRelated(current) ? "Related question" : current.kind === "follow_up" ? "Follow-up question" : "New question"}</span>
                     {current.topic && <Badge>{current.topic}</Badge>}
                   </div>
                   <p id="current-q" className="mt-2 text-lg font-medium leading-relaxed sm:text-xl">{current.question}</p>
@@ -632,6 +652,34 @@ export function InterviewRoom({ id }: { id: number }) {
   );
 }
 
+const isRelated = (t: Turn) => t.sources.some((s) => s.purpose === "check_understanding");
+const questionLabel = (t: Turn) => (isRelated(t) ? "Related question" : t.kind === "follow_up" ? "Follow-up" : "Interviewer");
+
+// Practice mode: shown after a wrong / "I don't know" / skipped answer, before the next question.
+function ExplanationCard({ turn, next, dark = false }: { turn: Turn; next?: Turn; dark?: boolean }) {
+  return (
+    <section
+      aria-label="Explanation"
+      className={cn(
+        "rounded-xl border p-4 text-sm leading-relaxed sm:p-5",
+        dark ? "border-sky-400/40 bg-sky-950/60 text-sky-50" : "border-primary/30 bg-primary-soft text-foreground",
+      )}
+    >
+      <p className={cn("mb-1 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide", dark ? "text-sky-200" : "text-primary")}>
+        <Bot className="h-4 w-4" aria-hidden /> Let me explain
+      </p>
+      <p>{turn.evaluation!.explanation}</p>
+      <p className={cn("mt-2 text-xs", dark ? "text-sky-200/80" : "text-muted")}>
+        {next
+          ? isRelated(next)
+            ? "Now a related question to check your understanding."
+            : "Moving on to the next question."
+          : "That was the last question."}
+      </p>
+    </section>
+  );
+}
+
 function CallButton({
   label,
   icon: Icon,
@@ -690,6 +738,7 @@ function EvaluationCard({ turn, title, open = false }: { turn: Turn; title?: str
         </dl>
         {ev.strengths.length > 0 && <p><strong>What worked:</strong> {ev.strengths.join(" ")}</p>}
         {ev.improvements.length > 0 && <p><strong>To improve:</strong> {ev.improvements.join(" ")}</p>}
+        {ev.explanation && <p><strong>Explanation:</strong> {ev.explanation}</p>}
         {ev.suggested_answer && <p className="text-muted">{ev.suggested_answer}</p>}
         <p className="text-xs text-muted">Practice feedback by {ev.evaluated_by}.</p>
       </div>

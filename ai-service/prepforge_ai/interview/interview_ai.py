@@ -64,6 +64,9 @@ TYPE_CATEGORIES = {
     "combined": ["technical", "hr", "behavioural", "managerial"],
 }
 
+# Follow-up jo explanation ke baad samajh check karta hai (sources me "purpose" isi naam se save hota hai).
+CHECK_UNDERSTANDING = "check_understanding"
+
 # Answer me yeh words mile to follow-up unke baare me pucha jaata hai.
 TECH_TERMS = [
     "python", "java", "sql", "database", "api", "react", "thread", "process", "cache", "index", "git", "docker",
@@ -117,6 +120,22 @@ class Evaluation(BaseModel):
     suggested_answer: str = Field(default="", max_length=3000)
     follow_up_needed: bool = False
     follow_up_focus: str | None = Field(default=None, max_length=300)
+    # Practice mode: galat / "pata nahi" jawab pe AI seedha samjhata hai (teacher jaisa).
+    explanation: str = Field(default="", max_length=1500)
+
+
+# "I don't know" / "pata nahi" / "no idea" jaise jawab pakdo.
+_DONT_KNOW = re.compile(
+    r"\b(i\s*(do\s*n[o']?t|dont|don't)\s*know|no\s*idea|not\s*sure|i\s*forgot|i\s*have\s*no\s*clue|"
+    r"can'?t\s*(answer|remember)|pata\s*nahi|nahi\s*pata|maloom\s*nahi|skip(\s*this)?)\b",
+    re.IGNORECASE,
+)
+
+
+def is_dont_know(answer: str) -> bool:
+    """True for short answers that mainly say the candidate doesn't know (long answers that mention it are real attempts)."""
+    text = (answer or "").strip()
+    return bool(text) and len(tokens(text)) <= 12 and bool(_DONT_KNOW.search(text))
 
 
 # AI ka sawal kis bank sawal se bana? Words ka overlap dekh ke (id na di ho tab).
@@ -161,6 +180,16 @@ class MockInterviewer:
     # Follow-up sawal chuno - jo pehle pucha ja chuka ho woh dobara nahi.
     def _follow_up(self, ctx: InterviewContext) -> GeneratedQuestion:
         last = ctx.transcript[-1]
+        if (ctx.last_evaluation or {}).get("purpose") == CHECK_UNDERSTANDING:
+            # Samjhane ke baad: usi concept pe ek aasaan sawal, taaki pata chale samjha ya nahi.
+            topic = last.get("topic") or "this topic"
+            asked = {t["question"] for t in ctx.transcript}
+            for q in (
+                f"Now that you have heard the explanation, can you explain the main idea of {topic} in your own words, with one simple example?",
+                f"What is one key point about {topic} from that explanation that you would mention in an interview?",
+            ):
+                if q not in asked:
+                    return GeneratedQuestion(question=q, kind="follow_up", topic=topic)
         answer = (last.get("answer") or "").lower()
         topic = last.get("topic") or "General"
         asked = {t["question"] for t in ctx.transcript}
@@ -398,9 +427,12 @@ class NvidiaInterviewer:
                 json.dumps(RUBRIC),
                 "Judge only the content of the answer. Do not penalise grammar from speech transcription, accents or "
                 "non-native English. Do not comment on personality or emotions.",
+                "If the answer is wrong, mostly incorrect, or the candidate says they don't know, write `explanation`: "
+                "a friendly teacher-style explanation of the correct answer in 3 to 5 short spoken sentences, simple "
+                "words, one tiny example, no markdown. Otherwise set explanation to an empty string.",
                 'Return JSON: {"scores": {"relevance": int, "correctness": int, "depth": int, "structure": int, '
                 '"clarity": int, "examples": int}, "strengths": [str], "improvements": [str], '
-                '"suggested_answer": str, "follow_up_needed": bool, "follow_up_focus": str|null}',
+                '"suggested_answer": str, "follow_up_needed": bool, "follow_up_focus": str|null, "explanation": str}',
             ]
         )
         try:

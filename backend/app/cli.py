@@ -36,9 +36,10 @@ def create_admin(email: str, name: str) -> None:
     with open_database() as db:
         user = get_user_by_email(db, email)
         if user is None:
-            insert_user(db, email.lower(), name, hash_password(password), "admin")
+            # Admin terminal se banta hai - email verification ki zaroorat nahi.
+            insert_user(db, email.lower(), name, hash_password(password), "admin", email_verified=True)
         else:
-            db.execute("UPDATE users SET role = 'admin', password_hash = %(hash)s WHERE id = %(id)s",
+            db.execute("UPDATE users SET role = 'admin', email_verified = true, password_hash = %(hash)s WHERE id = %(id)s",
                        {"hash": hash_password(password), "id": user.id})
         db.commit()
     print(f"Admin ready: {email.lower()}")

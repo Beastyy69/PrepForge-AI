@@ -41,6 +41,14 @@ services:
         generateValue: true
       - key: AUTH_COOKIE_SECURE
         value: "true"
+      # Email verification codes. Brevo's HTTP API works on the free plan (SMTP ports are blocked).
+      # EMAIL_FROM must be a sender you verified in Brevo, e.g. "PrepForge AI <you@yourdomain.com>"
+      - key: EMAIL_PROVIDER
+        value: brevo
+      - key: EMAIL_FROM
+        sync: false
+      - key: EMAIL_API_KEY
+        sync: false
       # JSON list with your web URL, e.g. ["https://prepforge-web.onrender.com"]
       - key: CORS_ORIGINS
         sync: false

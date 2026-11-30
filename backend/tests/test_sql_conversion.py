@@ -10,6 +10,8 @@ import pytest
 import psycopg
 from psycopg.rows import dict_row
 
+from tests.conftest import last_code
+
 MCQ = {
     "question_text": "Conversion check: what is 6 times 7?",
     "topic": "Conversion Topic",
@@ -56,8 +58,10 @@ def _create(client, admin, **changes):
 
 def test_email_is_case_insensitive_and_hash_never_returned(client):
     r = client.post("/auth/register", json={"email": "Mixed@Example.com", "password": "Passw0rd!", "full_name": "M"})
-    assert r.status_code == 201 and r.json()["user"]["email"] == "mixed@example.com"
+    assert r.status_code == 201 and r.json()["email"] == "mixed@example.com"
     assert "password_hash" not in r.text
+    r = client.post("/auth/verify-email", json={"email": "MIXED@example.com", "code": last_code("mixed@example.com")})
+    assert r.status_code == 200 and r.json()["user"]["email"] == "mixed@example.com"
     dup = client.post("/auth/register", json={"email": "MIXED@example.com", "password": "Passw0rd!", "full_name": "M"})
     assert dup.status_code == 409 and dup.json()["error"]["code"] == "email_taken"
     login = client.post("/auth/login", json={"email": "MiXeD@EXAMPLE.com", "password": "Passw0rd!"})

@@ -50,6 +50,8 @@ class User(Base):
     password_hash: Mapped[str] = mapped_column(String(200))
     role: Mapped[str] = mapped_column(String(20), default="candidate", server_default="candidate")
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    # Migration 0008: OTP se email confirm hua ya nahi.
+    email_verified: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     __table_args__ = (CheckConstraint("role IN ('candidate','admin')", name="ck_users_role"),)

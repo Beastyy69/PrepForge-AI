@@ -1,12 +1,24 @@
 # ===== Yeh file kya karti hai =====
 # Login/register/password/rate-limit/account delete ke tests.
 
+from app.core.email import outbox
 from app.core.rate_limit import limiter
+from tests.conftest import last_code
 
 
-def test_register_login_me(client):
+def test_register_verify_login_me(client):
     r = client.post("/auth/register", json={"email": "New@Example.com", "password": "abc12345", "full_name": " Asha "})
     assert r.status_code == 201
+    assert r.json()["verification_required"] is True
+    assert "access_token" not in r.json() and "pf_access" not in r.cookies  # no login before verifying
+    assert outbox[-1]["to"] == "new@example.com"
+
+    # Login before verifying: right password -> 403 email_not_verified, no token.
+    r = client.post("/auth/login", json={"email": "new@example.com", "password": "abc12345"})
+    assert r.status_code == 403 and r.json()["error"]["code"] == "email_not_verified"
+
+    r = client.post("/auth/verify-email", json={"email": "new@example.com", "code": last_code("new@example.com")})
+    assert r.status_code == 200
     assert r.json()["user"]["role"] == "candidate"
     assert r.json()["user"]["email"] == "new@example.com"
     assert "pf_access" in r.cookies  # httpOnly session cookie set
@@ -47,7 +59,78 @@ def test_cannot_self_register_as_admin(client):
     r = client.post(
         "/auth/register", json={"email": "sneaky@example.com", "password": "abc12345", "full_name": "S", "role": "admin"}
     )
-    assert r.status_code == 201 and r.json()["user"]["role"] == "candidate"
+    assert r.status_code == 201
+    r = client.post("/auth/verify-email", json={"email": "sneaky@example.com", "code": last_code("sneaky@example.com")})
+    assert r.status_code == 200 and r.json()["user"]["role"] == "candidate"
+
+
+def _start(client, email="otp@example.com"):
+    assert client.post("/auth/register", json={"email": email, "password": "abc12345", "full_name": "O"}).status_code == 201
+    return last_code(email)
+
+
+def test_wrong_code_rejected_and_attempts_capped(client):
+    code = _start(client)
+    wrong = "000000" if code != "000000" else "111111"
+    for _ in range(5):
+        r = client.post("/auth/verify-email", json={"email": "otp@example.com", "code": wrong})
+        assert r.status_code == 400 and r.json()["error"]["code"] == "invalid_code"
+    # After 5 misses even the right code is refused until a new one is requested.
+    r = client.post("/auth/verify-email", json={"email": "otp@example.com", "code": code})
+    assert r.status_code == 400 and r.json()["error"]["code"] == "too_many_attempts"
+
+
+def test_expired_code_rejected(client, db):
+    code = _start(client)
+    db.execute("UPDATE email_verification_codes SET expires_at = now() - interval '1 minute'")
+    r = client.post("/auth/verify-email", json={"email": "otp@example.com", "code": code})
+    assert r.status_code == 400 and r.json()["error"]["code"] == "invalid_code"
+
+
+def test_code_is_single_use_and_not_stored_in_plain_text(client, db):
+    code = _start(client)
+    stored = db.fetch_value("SELECT code_hash FROM email_verification_codes")
+    assert stored != code and len(stored) == 64
+    assert client.post("/auth/verify-email", json={"email": "otp@example.com", "code": code}).status_code == 200
+    r = client.post("/auth/verify-email", json={"email": "otp@example.com", "code": code})
+    assert r.status_code == 400  # already verified
+
+
+def test_resend_code_cooldown_and_replaces_old_code(client, db):
+    first = _start(client)
+    r = client.post("/auth/resend-code", json={"email": "otp@example.com"})
+    assert r.status_code == 200 and len(outbox) == 1  # inside 60s cooldown: nothing new sent
+    db.execute("UPDATE email_verification_codes SET sent_at = now() - interval '2 minutes'")
+    client.post("/auth/resend-code", json={"email": "otp@example.com"})
+    assert len(outbox) == 2
+    second = last_code("otp@example.com")
+    if first != second:
+        r = client.post("/auth/verify-email", json={"email": "otp@example.com", "code": first})
+        assert r.status_code == 400  # old code no longer works
+    assert client.post("/auth/verify-email", json={"email": "otp@example.com", "code": second}).status_code == 200
+
+
+def test_resend_code_same_answer_for_unknown_email(client):
+    a = client.post("/auth/resend-code", json={"email": "nobody@example.com"})
+    _start(client)
+    b = client.post("/auth/resend-code", json={"email": "otp@example.com"})
+    assert a.status_code == b.status_code == 200 and a.json() == b.json()
+
+
+def test_unverified_email_can_be_reclaimed_by_reregistering(client):
+    # Someone registers an address they don't own; the real owner registers again and verifies.
+    _start(client, "owner@example.com")
+    r = client.post("/auth/register", json={"email": "owner@example.com", "password": "realpass1", "full_name": "Real"})
+    assert r.status_code == 201
+    r = client.post("/auth/verify-email", json={"email": "owner@example.com", "code": last_code("owner@example.com")})
+    assert r.status_code == 200 and r.json()["user"]["full_name"] == "Real"
+    assert client.post("/auth/login", json={"email": "owner@example.com", "password": "realpass1"}).status_code == 200
+
+
+def test_unverified_login_wrong_password_still_401(client):
+    _start(client)
+    r = client.post("/auth/login", json={"email": "otp@example.com", "password": "wrong999"})
+    assert r.status_code == 401  # never reveals that the account exists but is unverified
 
 
 def test_change_password(client, candidate):

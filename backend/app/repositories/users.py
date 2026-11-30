@@ -8,7 +8,7 @@ from app.db.records import Record
 
 # password_hash is loaded because login/password-change need it; the API response
 # schema (UserOut) never includes it.
-USER_COLUMNS = "id, email, full_name, password_hash, role, is_active, created_at"
+USER_COLUMNS = "id, email, full_name, password_hash, role, is_active, email_verified, created_at"
 
 
 def get_user(db: Database, user_id: int) -> Record | None:
@@ -25,15 +25,36 @@ def get_user_by_email(db: Database, email: str) -> Record | None:
     return Record(row) if row else None
 
 
-def insert_user(db: Database, email: str, full_name: str, password_hash: str, role: str) -> Record:
+def insert_user(
+    db: Database, email: str, full_name: str, password_hash: str, role: str, email_verified: bool = False
+) -> Record:
     # is_active and created_at get their database defaults (true, now()).
     # RETURNING sends the new row back, so we get the generated id and created_at.
     row = db.fetch_one(
         f"""
-        INSERT INTO users (email, full_name, password_hash, role)
-        VALUES (%(email)s, %(full_name)s, %(password_hash)s, %(role)s)
+        INSERT INTO users (email, full_name, password_hash, role, email_verified)
+        VALUES (%(email)s, %(full_name)s, %(password_hash)s, %(role)s, %(email_verified)s)
         RETURNING {USER_COLUMNS}
         """,
-        {"email": email, "full_name": full_name, "password_hash": password_hash, "role": role},
+        {"email": email, "full_name": full_name, "password_hash": password_hash, "role": role,
+         "email_verified": email_verified},
     )
     return Record(row)
+
+
+# Register dobara kiya par email abhi verify nahi hua: naam/password naye wale se badlo.
+# (Asli malik ko email squat karke rok na sake - jo code daalega wahi account lega.)
+def reset_unverified_user(db: Database, user_id: int, full_name: str, password_hash: str) -> Record:
+    row = db.fetch_one(
+        f"""
+        UPDATE users SET full_name = %(full_name)s, password_hash = %(password_hash)s
+        WHERE id = %(id)s AND NOT email_verified
+        RETURNING {USER_COLUMNS}
+        """,
+        {"id": user_id, "full_name": full_name, "password_hash": password_hash},
+    )
+    return Record(row)
+
+
+def mark_email_verified(db: Database, user_id: int) -> None:
+    db.execute("UPDATE users SET email_verified = true WHERE id = %(id)s", {"id": user_id})

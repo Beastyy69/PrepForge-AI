@@ -51,7 +51,7 @@ def test_reindex_admin_only(client, candidate, admin):
 
 def test_problem_hides_hidden_tests(client, candidate):
     p = client.get("/coding/problems/count-primes", headers=candidate).json()
-    assert p["hidden_test_count"] == 3
+    assert p["hidden_test_count"] == 100
     assert "78498" not in str(p)  # hidden expected output never exposed
     assert set(p["starter_code"]) == {"python", "c", "cpp", "java"}
 
@@ -76,7 +76,7 @@ def test_submission_with_fake_judge0_hides_hidden_cases(client, candidate, monke
     r = client.post(
         "/coding/problems/count-vowels/submit", json={"language": "python", "source_code": "..."}, headers=candidate
     ).json()
-    assert r["status"] == "accepted" and r["passed"] == r["total"] == 5
+    assert r["status"] == "accepted" and r["passed"] == r["total"] == 102
     hidden = [x for x in r["results"] if x["hidden"]]
     assert hidden and all("input" not in x and "expected_output" not in x for x in hidden)
     assert client.get("/coding/problems", headers=candidate).json()["classics"][2]["solved"] is True

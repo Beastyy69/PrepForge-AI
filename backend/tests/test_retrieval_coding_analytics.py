@@ -106,3 +106,12 @@ def test_analytics_separates_objective_and_ai(client, candidate):
     assert data["objective_assessments"]["topic_accuracy"]
     assert "Not an objective score" in data["ai_practice_feedback"]["label"]
     assert "camera" not in str(data).lower()
+
+
+def test_missing_vector_index_is_reported_as_degraded(db):
+    from qdrant_client import QdrantClient
+
+    empty = retrieval.Retriever(QdrantClient(location=":memory:"), MockHashEmbedder(), LexicalReranker())
+    res = empty.search(db, "process thread", SearchFilters(question_types=["subjective"]), limit=5)
+    assert res["meta"]["degraded"] is True  # used to be a silent [] with degraded=False
+    assert res["results"]  # keyword search still answers

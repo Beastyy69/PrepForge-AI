@@ -76,6 +76,8 @@ class Settings(AISettings):
     qdrant_url: str = ""  # empty => embedded local mode at qdrant_path
     qdrant_api_key: str = ""
     qdrant_path: str = str(API_DIR / "storage" / "qdrant")
+    # Server start pe index khaali mile to khud bana do (background me).
+    search_auto_index: bool = True
 
     # --- Code execution ---
     # wandbox = free public runner (no key) | judge0 = self-hosted or RapidAPI Judge0 (settings below)

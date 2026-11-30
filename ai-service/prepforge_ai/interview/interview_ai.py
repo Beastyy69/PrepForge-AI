@@ -119,6 +119,20 @@ class Evaluation(BaseModel):
     follow_up_focus: str | None = Field(default=None, max_length=300)
 
 
+# AI ka sawal kis bank sawal se bana? Words ka overlap dekh ke (id na di ho tab).
+def match_candidate(question: str, candidates: list[dict], threshold: float = 0.35) -> int | None:
+    words = content_words(question)
+    best, best_score = None, 0.0
+    for c in candidates:
+        other = content_words(c["question_text"])
+        if not words or not other:
+            continue
+        score = len(words & other) / min(len(words), len(other))
+        if score > best_score:
+            best, best_score = c["question_id"], score
+    return best if best_score >= threshold else None
+
+
 # Scores ka average = overall practice score.
 def overall(scores: dict) -> float:
     values = [v for v in scores.values() if isinstance(v, int | float)]
@@ -340,8 +354,10 @@ class NvidiaInterviewer:
                     + (f" (focus: {ctx.last_evaluation.get('follow_up_focus')})" if ctx.last_evaluation and ctx.last_evaluation.get("follow_up_focus") else "")
                     + "."
                     if ctx.want_follow_up
-                    else "Ask the next MAIN question. Prefer adapting one of the candidate bank questions below "
-                    "(set source_question_id to its id) or, for resume/project interviews, ask about the resume."
+                    else "Ask the next MAIN question. The candidate bank questions below are already ordered for "
+                    "this turn (topic rotation and variety are handled by the platform): adapt the FIRST one unless "
+                    "it clearly does not fit the role, then use the next. Set source_question_id to the id you "
+                    "adapted. For resume/project interviews you may ask about the resume instead."
                 ),
                 "Conversation so far:",
                 _untrusted("untrusted_answer", history),
@@ -361,6 +377,9 @@ class NvidiaInterviewer:
             valid_ids = {c["question_id"] for c in ctx.candidates}
             if q.source_question_id not in valid_ids:
                 q.source_question_id = None
+            if q.source_question_id is None and not ctx.want_follow_up:
+                # Model ne id nahi di: sabse milta-julta bank sawal dhundo, taaki woh "pucha gaya" mark ho.
+                q.source_question_id = match_candidate(q.question, ctx.candidates)
             return q, self.name
         except nvidia.ProviderError as exc:
             logger.warning("nvidia_question_fallback", extra={"reason": str(exc)})

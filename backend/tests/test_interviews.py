@@ -201,3 +201,39 @@ def test_skill_dedupe_keeps_longest_match():
 def test_speech_metrics():
     m = speech_metrics.compute("Um I mean you know it works", 6)
     assert m["filler_total"] == 3 and m["word_count"] == 7 and m["approx_words_per_minute"] == 70
+
+
+# ---------- question variety (bug: every interview started with the same bank question) ----------
+
+def _first_bank_id(session: dict, db) -> int | None:
+    sources = db.fetch_value(
+        "SELECT sources FROM interview_turns WHERE session_id = %(s)s AND position = 0", {"s": session["id"]}
+    )
+    return next((src["question_id"] for src in sources or [] if src.get("question_id")), None)
+
+
+def test_new_interview_skips_questions_from_past_interviews(client, candidate, db):
+    body = {"interview_type": "technical", "role_title": "Software Engineer", "max_questions": 1}
+    firsts = [_first_bank_id(client.post("/interviews", json=body, headers=candidate).json(), db) for _ in range(4)]
+    assert all(firsts), firsts
+    assert len(set(firsts)) == 4, f"same opening bank question repeated across interviews: {firsts}"
+
+
+def test_main_questions_cover_different_topics(client, candidate):
+    s = client.post("/interviews", json={"interview_type": "technical", "max_questions": 3}, headers=candidate).json()
+    long_answer = ("For example, in my project I used this because it was simpler; however the trade-off was "
+                   "memory. First I measured it, then I changed the design, and the result was 40% faster. " * 2)
+    while s["status"] == "active":
+        s = client.post(f"/interviews/{s['id']}/answer", json={"answer_text": long_answer}, headers=candidate).json()
+    mains = [t for t in s["turns"] if t["kind"] == "main"]
+    assert len({t["question"] for t in mains}) == len(mains) == 3
+    assert len({t["topic"] for t in mains}) == 3, [t["topic"] for t in mains]
+
+
+def test_ai_question_without_id_is_matched_to_its_bank_question():
+    from prepforge_ai.interview.interview_ai import match_candidate
+
+    cands = [{"question_id": 1, "question_text": "Explain the difference between a process and a thread."},
+             {"question_id": 2, "question_text": "What happens when you type a URL into a browser?"}]
+    assert match_candidate("Can you explain how a process differs from a thread in an OS?", cands) == 1
+    assert match_candidate("Design a URL shortening service like bit.ly.", cands) is None

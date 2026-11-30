@@ -38,6 +38,10 @@ logger = logging.getLogger("prepforge.retrieval")
 RRF_K = 60
 
 
+class IndexMissingError(RuntimeError):
+    """The Qdrant collection for the current embedder has not been built yet."""
+
+
 # Search ke filters: category, type, difficulty, company.
 @dataclass
 class SearchFilters:
@@ -173,7 +177,8 @@ class Retriever:
     # Meaning se milte questions (Qdrant vector search).
     def semantic_search(self, query: str, f: SearchFilters, limit: int) -> list[int]:
         if not self.client.collection_exists(self.collection):
-            return []
+            # Pehle yahan chupchaap [] aata tha aur degraded=False dikhta tha - index na hone ka pata hi nahi chalta.
+            raise IndexMissingError(f"Vector index '{self.collection}' does not exist; run `python -m app.cli reindex`")
         must: list = []
         if f.categories:
             must.append(qm.FieldCondition(key="category", match=qm.MatchAny(any=f.categories)))
@@ -203,7 +208,7 @@ class Retriever:
         try:
             semantic_ids = self.semantic_search(query, f, pool)
         except Exception as exc:  # noqa: BLE001
-            logger.warning("semantic_search_failed", extra={"error_type": type(exc).__name__})
+            logger.warning("semantic_search_failed", extra={"error_type": type(exc).__name__, "reason": str(exc)[:200]})
             semantic_ids, degraded = [], True
 
         # Dono lists ko mila ke ek ranking banao.
@@ -291,6 +296,30 @@ def get_retriever() -> Retriever:
             _retriever = Retriever(build_client(), get_embedder(), get_reranker())
             _owned = True
         return _retriever
+
+
+# Server start pe: index khaali ho to background me bana do (seed ke baad kabhi reindex nahi hota tha).
+def ensure_index_in_background() -> threading.Thread | None:
+    if not settings.search_auto_index or settings.environment == "test":
+        return None
+
+    def _run() -> None:
+        from app.db.connection import open_database
+
+        try:
+            retriever = get_retriever()
+            if retriever.status().get("points"):
+                return
+            logger.warning("search_index_empty_building", extra={"collection": retriever.collection})
+            with open_database() as db:
+                result = retriever.reindex_all(db)
+            logger.warning("search_index_built", extra=result)
+        except Exception as exc:  # noqa: BLE001
+            logger.error("search_index_build_failed", extra={"error_type": type(exc).__name__, "reason": str(exc)[:200]})
+
+    thread = threading.Thread(target=_run, name="search-index-bootstrap", daemon=True)
+    thread.start()
+    return thread
 
 
 # Tests apna in-memory retriever yahan se lagate hain.

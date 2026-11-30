@@ -4,6 +4,7 @@
 
 """Interview sessions: one question at a time, follow-ups, reports, camera observations."""
 
+import random
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
@@ -161,45 +162,96 @@ def _context(db, s: Record, want_follow_up=False, last_eval=None) -> InterviewCo
         main_index=sum(1 for t in turns if t.kind == "main"),
     )
     if not want_follow_up:
-        asked_ids = {src.get("question_id") for t in turns for src in (t.sources or []) if src.get("question_id")}
-        query_parts = [s.role_title or "", s.interview_type, company.name if company else ""]
-        if ctx.resume:
-            query_parts += ctx.resume.get("skills", [])[:10]
-        query = " ".join(p for p in query_parts if p) or s.interview_type
-        filters = SearchFilters(
-            categories=TYPE_CATEGORIES[s.interview_type],
-            question_types=["subjective"],
-            company_id=s.company_id,
-            exclude_ids={i for i in asked_ids if i},
-        )
+        ctx.candidates = _bank_candidates(db, s, company, ctx.resume)
+    return ctx
+
+
+def _bank_ids(turns) -> set[int]:
+    return {src["question_id"] for t in turns for src in (t.sources or []) if src.get("question_id")}
+
+
+# Is user ke PICHLE interviews me kaunse bank sawal aa chuke (taaki har interview same sawal se shuru na ho).
+def _history_ids(db, user_id: int, session_id: int, limit_sessions: int = 30) -> set[int]:
+    rows = db.fetch_all(
+        """
+        SELECT t.sources FROM interview_turns t
+        WHERE t.session_id IN (SELECT id FROM interview_sessions
+                               WHERE user_id = %(u)s AND id <> %(s)s ORDER BY id DESC LIMIT %(n)s)
+        """,
+        {"u": user_id, "s": session_id, "n": limit_sessions},
+    )
+    return {src["question_id"] for r in rows for src in (r["sources"] or []) if src.get("question_id")}
+
+
+# Interview type + company ke liye bank me kaunse topics hain (jaise "Operating systems", "DBMS").
+def _bank_topics(db, categories: list[str], company_id: int | None) -> list[str]:
+    rows = db.fetch_all(
+        """
+        SELECT DISTINCT topic FROM questions
+        WHERE category = ANY(%(c)s) AND question_type = 'subjective' AND is_active
+          AND verification_status <> 'rejected' AND is_hidden = false
+          AND (%(co)s::int IS NULL OR company_id = %(co)s OR company_id IS NULL)
+        """,
+        {"c": categories, "co": company_id},
+    )
+    return sorted(r["topic"] for r in rows if r["topic"])
+
+
+def _bank_candidates(db, s: Record, company, resume: dict | None) -> list[dict]:
+    """RAG retrieval for the next MAIN question.
+
+    Before this fix every interview sent the same query ("<role> <type> <company>"), whose words never appear
+    in the bank, and only skipped questions from the current session - so the search returned nothing and the
+    id-ordered fallback always put the same question first. Now:
+      - the query targets a bank topic not yet covered in this interview (role/skills add context),
+      - questions from this user's past interviews are skipped (until the bank runs out),
+      - candidates are shuffled so the model is not always handed the same first question.
+    """
+    categories = list(TYPE_CATEGORIES[s.interview_type])
+    current = _bank_ids(s.turns)
+    history = _history_ids(db, s.user_id, s.id)
+    used_topics = {(t.topic or "").lower() for t in s.turns if t.kind == "main"}
+    topics = _bank_topics(db, categories, s.company_id)
+    fresh_topics = [t for t in topics if t.lower() not in used_topics] or topics
+    topic = random.choice(fresh_topics) if fresh_topics else ""
+
+    query_parts = [topic, s.role_title or "", company.name if company else ""]
+    if resume:
+        query_parts += (resume.get("skills") or [])[:10]
+    query = " ".join(p for p in query_parts if p) or s.interview_type
+
+    def search(exclude: set[int]) -> list[dict]:
+        filters = SearchFilters(categories=categories, question_types=["subjective"],
+                                company_id=s.company_id, exclude_ids=exclude)
         found = get_retriever().search(db, query, filters, limit=8)["results"]
-        # Difficulty preference, then retrieval order. Fill with any remaining bank questions.
-        found.sort(key=lambda r: r["difficulty"] != s.difficulty)
         if len(found) < 3:
-            # Fallback: first 10 matching subjective bank questions not asked yet.
-            extra = db.fetch_all(
-                """
-                SELECT id, question_text, topic, difficulty
-                FROM questions
-                WHERE category = ANY(%(categories)s)
-                  AND question_type = 'subjective'
-                  AND is_active
-                  AND verification_status <> 'rejected'
-                  AND NOT (id = ANY(%(exclude_ids)s::int[]))
-                ORDER BY id
-                LIMIT 10
-                """,
-                {"categories": list(filters.categories), "exclude_ids": sorted(filters.exclude_ids or [])},
-            )
+            # Backup: matching bank questions in RANDOM order (was ORDER BY id -> always the same first question).
             seen = {r["question_id"] for r in found}
             found += [
                 {"question_id": q["id"], "question_text": q["question_text"], "topic": q["topic"],
                  "difficulty": q["difficulty"]}
-                for q in extra
+                for q in db.fetch_all(
+                    """
+                    SELECT id, question_text, topic, difficulty FROM questions
+                    WHERE category = ANY(%(categories)s) AND question_type = 'subjective' AND is_active
+                      AND verification_status <> 'rejected' AND is_hidden = false
+                      AND (%(co)s::int IS NULL OR company_id = %(co)s OR company_id IS NULL)
+                      AND NOT (id = ANY(%(exclude_ids)s::int[]))
+                    ORDER BY random() LIMIT 10
+                    """,
+                    {"categories": categories, "co": s.company_id, "exclude_ids": sorted(exclude)},
+                )
                 if q["id"] not in seen
             ]
-        ctx.candidates = found
-    return ctx
+        return found
+
+    found = search(current | history)
+    if len(found) < 3:
+        found = search(current)  # bank is small and the user has seen it all: allow repeats from past interviews
+    random.shuffle(found)
+    # Chosen topic first, then preferred difficulty; sort is stable so the shuffle survives within each group.
+    found.sort(key=lambda r: ((r.get("topic") or "").lower() != topic.lower(), r["difficulty"] != s.difficulty))
+    return found
 
 
 # Agla sawal banwao aur save karo (source bhi yaad rakho).

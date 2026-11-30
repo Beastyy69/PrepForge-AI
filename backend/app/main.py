@@ -43,6 +43,10 @@ logging.getLogger("prepforge").info("starting", extra={"environment": settings.e
 # Server band hote waqt Qdrant (search index) ko properly close karo.
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    # Search index khaali ho to background me banao (startup ko rokta nahi).
+    from app.services.search.retrieval import ensure_index_in_background
+
+    ensure_index_in_background()
     yield
     # Close the embedded Qdrant store cleanly on shutdown (releases its file lock).
     from app.services.search.retrieval import close_retriever

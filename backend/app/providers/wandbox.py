@@ -192,6 +192,35 @@ def _single_result(language: str, data: dict) -> dict:
 # =====================================================================================================
 
 _MAX_OUT = 1 << 20  # 1 MB per stream per test
+# Wandbox returns at most ~128 KB of program output per request; frames are base64 (+33%), so one test's
+# stdout can be about 90 KB. Callers size their batches with batch_cost() to stay under the cap.
+RESPONSE_BUDGET = 100_000
+_CUT_AT = 125_000  # a reply this long that ends mid-line was cut off by Wandbox
+OUTPUT_LIMIT = 90_000
+
+
+# A test's stdout over HASH_OVER bytes comes back as "#<hash>:<preview>": the FNV-1a 64 hash of the
+# whitespace-normalised output (output_hash) plus the first PREVIEW bytes. The API hashes the expected output
+# the same way, so long outputs never fill the reply and expected outputs still never reach the sandbox.
+HASH_OVER = 8192
+PREVIEW = 1024
+_HASH_FMT = {"hash_over": HASH_OVER, "preview": PREVIEW}
+_WS = b" \t\r\x0b\x0c"
+
+
+def output_hash(text: str | bytes) -> str:
+    raw = text.encode("utf-8") if isinstance(text, str) else text
+    canon = b"\n".join(line.rstrip(_WS) for line in raw.split(b"\n")).strip(_WS + b"\n")
+    h = 0xCBF29CE484222325
+    for byte in canon:
+        h = ((h ^ byte) * 0x100000001B3) & 0xFFFFFFFFFFFFFFFF
+    return f"{h:016x}"
+
+
+def batch_cost(expected_output: str) -> int:
+    """Approximate bytes one test's frame takes in the Wandbox reply (base64 stdout + frame header)."""
+    size = len(expected_output.encode("utf-8"))
+    return 4 * math.ceil((min(size, PREVIEW) if size > HASH_OVER else size + 1) / 3) + 60
 
 _PY_HARNESS = '''import base64, resource, subprocess, sys
 TL, WALL, STOP = {tl}, {wall}, {stop}
@@ -205,6 +234,15 @@ def limit():
     resource.setrlimit(resource.RLIMIT_CPU, (TL, TL + 1))
 def b64(b):
     return base64.b64encode(b[:{max_out}]).decode() or "-"
+WS = b" \\t\\r\\x0b\\x0c"
+def outfield(b):
+    if len(b) <= {hash_over}:
+        return b64(b)
+    c = b"\\n".join(l.rstrip(WS) for l in b.split(b"\\n")).strip(WS + b"\\n")
+    h = 0xcbf29ce484222325
+    for x in c:
+        h = ((h ^ x) * 0x100000001b3) & 0xFFFFFFFFFFFFFFFF
+    return "#%016x:" % h + (base64.b64encode(b[:{preview}]).decode() or "-")
 for i, inp in enumerate(cases):
     try:
         r = subprocess.run([sys.executable, "solution.py"], input=inp, capture_output=True, timeout=WALL, preexec_fn=limit)
@@ -216,7 +254,7 @@ for i, inp in enumerate(cases):
         out, err = r.stdout, r.stderr
     except subprocess.TimeoutExpired as e:
         kind, code, out, err = "tle", 0, e.stdout or b"", e.stderr or b""
-    print("PFCASE", i, kind, code, b64(out), b64(err), flush=True)
+    print("PFCASE", i, kind, code, outfield(out), b64(err), flush=True)
     if STOP and (kind != "exit" or code != 0):
         break
 '''
@@ -249,6 +287,30 @@ static void pf_b64(const unsigned char *pf_s, size_t pf_n) {{
         fputc(pf_i + 1 < pf_n ? pf_b64t[(pf_v >> 6) & 63] : '=', stdout);
         fputc(pf_i + 2 < pf_n ? pf_b64t[pf_v & 63] : '=', stdout);
     }}
+}}
+static int pf_ws(unsigned char pf_c) {{ return pf_c == ' ' || pf_c == '\\t' || pf_c == '\\r' || pf_c == 11 || pf_c == 12; }}
+/* stdout over {hash_over} bytes: send "#<fnv1a64 of whitespace-normalised output>:<base64 preview>" instead */
+static void pf_outfield(const unsigned char *pf_s, size_t pf_n) {{
+    size_t pf_a = 0, pf_b = pf_n, pf_i, pf_ls, pf_le;
+    unsigned long long pf_h = 0xcbf29ce484222325ULL;
+    int pf_first = 1;
+    if (pf_n <= {hash_over}) {{ pf_b64(pf_s, pf_n); return; }}
+    while (pf_a < pf_b && (pf_ws(pf_s[pf_a]) || pf_s[pf_a] == '\\n')) pf_a++;
+    while (pf_b > pf_a && (pf_ws(pf_s[pf_b - 1]) || pf_s[pf_b - 1] == '\\n')) pf_b--;
+    pf_ls = pf_a;
+    while (pf_ls <= pf_b) {{
+        pf_le = pf_ls;
+        while (pf_le < pf_b && pf_s[pf_le] != '\\n') pf_le++;
+        pf_i = pf_le;
+        while (pf_i > pf_ls && pf_ws(pf_s[pf_i - 1])) pf_i--;
+        if (!pf_first) {{ pf_h ^= (unsigned char)'\\n'; pf_h *= 0x100000001b3ULL; }}
+        pf_first = 0;
+        for (; pf_ls < pf_i; pf_ls++) {{ pf_h ^= pf_s[pf_ls]; pf_h *= 0x100000001b3ULL; }}
+        if (pf_le >= pf_b) break;
+        pf_ls = pf_le + 1;
+    }}
+    printf("#%016llx:", pf_h);
+    pf_b64(pf_s, pf_n < {preview} ? pf_n : {preview});
 }}
 static unsigned char *pf_slurp_fd(int pf_fd, size_t *pf_len) {{
     size_t pf_cap = 65536, pf_got = 0;
@@ -311,10 +373,9 @@ __attribute__((constructor(101))) static void pf_harness(void) {{
         }}
         pf_o = pf_slurp("pf_out.txt", &pf_ol);
         pf_e = pf_slurp("pf_err.txt", &pf_el);
-        if (pf_ol > {max_out}) pf_ol = {max_out};
         if (pf_el > {max_out}) pf_el = {max_out};
         printf("PFCASE %ld %s %d ", pf_i, pf_kind, pf_code);
-        pf_b64(pf_o, pf_ol);
+        pf_outfield(pf_o, pf_ol);
         fputc(' ', stdout);
         pf_b64(pf_e, pf_el);
         fputc('\\n', stdout);
@@ -362,7 +423,7 @@ class Main {{
                 code = p.exitValue();
                 kind = code > 128 ? "signal" : "exit";
             }}
-            System.out.println("PFCASE " + i + " " + kind + " " + code + " " + b64(enc, "pf_out.txt") + " " + b64(enc, "pf_err.txt"));
+            System.out.println("PFCASE " + i + " " + kind + " " + code + " " + outField(enc, "pf_out.txt") + " " + b64(enc, "pf_err.txt"));
             System.out.flush();
             if ({stop} && (!kind.equals("exit") || code != 0)) break;
         }}
@@ -370,6 +431,30 @@ class Main {{
     static int indexOf(byte[] a, int from) {{
         for (int i = from; i < a.length; i++) if (a[i] == '\\n') return i;
         return a.length;
+    }}
+    static boolean ws(int c) {{ return c == ' ' || c == '\\t' || c == '\\r' || c == 11 || c == 12; }}
+    static String outField(java.util.Base64.Encoder enc, String path) throws Exception {{
+        byte[] s = java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(path));
+        if (s.length <= {hash_over}) return b64(enc, path);
+        int a = 0, b = s.length;
+        while (a < b && (ws(s[a] & 255) || s[a] == '\\n')) a++;
+        while (b > a && (ws(s[b - 1] & 255) || s[b - 1] == '\\n')) b--;
+        long h = 0xcbf29ce484222325L;
+        boolean first = true;
+        int ls = a;
+        while (ls <= b) {{
+            int le = ls;
+            while (le < b && s[le] != '\\n') le++;
+            int e = le;
+            while (e > ls && ws(s[e - 1] & 255)) e--;
+            if (!first) {{ h ^= '\\n'; h *= 0x100000001b3L; }}
+            first = false;
+            for (int k = ls; k < e; k++) {{ h ^= (s[k] & 255); h *= 0x100000001b3L; }}
+            if (le >= b) break;
+            ls = le + 1;
+        }}
+        String preview = enc.encodeToString(java.util.Arrays.copyOf(s, Math.min(s.length, {preview})));
+        return "#" + String.format("%016x", h) + ":" + (preview.isEmpty() ? "-" : preview);
     }}
     static String b64(java.util.Base64.Encoder enc, String path) throws Exception {{
         byte[] b = java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(path));
@@ -394,16 +479,16 @@ def _batch_payload(language: str, source: str, inputs: list[str], time_limit: fl
     tl = max(1, math.ceil(time_limit))
     body = {"compiler": compilers()[language], "stdin": _frame_inputs(inputs), "save": False}
     if language == "python":
-        body["code"] = _PY_HARNESS.format(tl=tl, wall=3 * tl + 2, stop=stop, max_out=_MAX_OUT)
+        body["code"] = _PY_HARNESS.format(tl=tl, wall=3 * tl + 2, stop=stop, max_out=_MAX_OUT, **_HASH_FMT)
         body["codes"] = [{"file": "solution.py", "code": source}]
     elif language in ("c", "cpp"):
-        body["code"] = source + "\n" + _C_HARNESS.format(tl=tl, wall=3 * tl + 2, stop=int(stop), max_out=_MAX_OUT)
+        body["code"] = source + "\n" + _C_HARNESS.format(tl=tl, wall=3 * tl + 2, stop=int(stop), max_out=_MAX_OUT, **_HASH_FMT)
         body["compiler-option-raw"] = "-O2"
     else:
         code = re.sub(r"\bMain\b", "PfUserMain", source)
         code = re.sub(r"(?m)^(\s*)public\s+((?:final\s+|abstract\s+)?(?:class|interface|enum|record)\b)", r"\1\2", code)
         wall_ms = int((2 * time_limit + 2) * 1000)
-        body["code"] = code + _JAVA_HARNESS.format(wall_ms=wall_ms, stop=str(stop).lower(), max_out=_MAX_OUT)
+        body["code"] = code + _JAVA_HARNESS.format(wall_ms=wall_ms, stop=str(stop).lower(), max_out=_MAX_OUT, **_HASH_FMT)
     return body
 
 
@@ -415,8 +500,12 @@ def _parse_frames(text: str) -> dict[int, tuple[str, int, str, str]]:
             continue
         try:
             _, idx, kind, code, out, err = parts
-            dec = lambda s: "" if s == "-" else base64.b64decode(s).decode("utf-8", errors="replace")
-            frames[int(idx)] = (kind, int(code), dec(out), dec(err))
+            dec = lambda s: "" if s == "-" else base64.b64decode(s, validate=True).decode("utf-8", errors="replace")
+            out_hash = None
+            if out.startswith("#"):  # long stdout: "#<16 hex hash>:<base64 preview>"
+                out_hash, out = out[1:17], out[18:]
+                int(out_hash, 16)
+            frames[int(idx)] = (kind, int(code), dec(out), dec(err), out_hash)
         except (ValueError, binascii.Error):
             continue
     return frames
@@ -426,7 +515,7 @@ _SIGNALS = {6: "Aborted (SIGABRT)", 8: "Floating point exception (SIGFPE), e.g. 
             11: "Segmentation fault (SIGSEGV): invalid memory access or stack overflow"}
 
 
-def _frame_result(language: str, kind: str, code: int, out: str, err: str) -> dict:
+def _frame_result(language: str, kind: str, code: int, out: str, err: str, out_hash: str | None = None) -> dict:
     err = err.replace("/home/wandbox/", "")
     if language == "java":
         err = err.replace("PfUserMain", "Main")
@@ -441,8 +530,11 @@ def _frame_result(language: str, kind: str, code: int, out: str, err: str) -> di
             status, compile_output, err = "compilation_error", err, ""
     else:
         status = "accepted"
-    return {"status_id": code, "status": status, "stdout": out, "stderr": err[:4000],
-            "compile_output": compile_output[:4000], "time": None, "memory": None}
+    result = {"status_id": code, "status": status, "stdout": out, "stderr": err[:4000],
+              "compile_output": compile_output[:4000], "time": None, "memory": None}
+    if out_hash:
+        result["stdout_hash"] = out_hash  # stdout holds only the first PREVIEW bytes
+    return result
 
 
 # Saare tests ek hi Wandbox request me. Result list: har test ka dict, ya None agar woh chala hi nahi
@@ -450,7 +542,14 @@ def _frame_result(language: str, kind: str, code: int, out: str, err: str) -> di
 def run_batch(language: str, source: str, inputs: list[str], time_limit: float, stop: bool) -> list[dict | None]:
     data = _post(_batch_payload(language, source, inputs, time_limit, stop))
     compile_error = (data.get("compiler_error") or "").replace("PfUserMain", "Main")
-    frames = _parse_frames(data.get("program_output") or "")
+    output = data.get("program_output") or ""
+    # Wandbox cuts program_output at ~128 KB, usually mid-frame. Drop that partial last frame: those tests did
+    # not fail, their results just did not fit (they are re-run below).
+    last = output.rsplit("\n", 1)[-1]
+    truncated = bool(last) and (len(output) >= _CUT_AT or not _parse_frames(last))
+    if truncated:
+        output = output[: len(output) - len(last)]
+    frames = _parse_frames(output)
 
     if not frames and int(data.get("status") or 0) != 0 and compile_error:
         result = {"status_id": int(data["status"]), "status": "compilation_error", "stdout": "", "stderr": "",
@@ -465,6 +564,16 @@ def run_batch(language: str, source: str, inputs: list[str], time_limit: float, 
         earlier_failed = any(r is not None and r["status"] != "accepted" for r in results)
         if stop and earlier_failed:
             results.append(None)  # skipped after a failure
+        elif truncated and i > 0:
+            # run the remaining tests in a fresh request (each request returns at least one more test)
+            results.extend(run_batch(language, source, inputs[i:], time_limit, stop))
+            break
+        elif truncated:
+            results.append({"status_id": 0, "status": "runtime_error", "stdout": "",
+                            "stderr": f"Output too large: the sandbox returns at most about {OUTPUT_LIMIT // 1024} KB "
+                                      "per test.", "compile_output": "", "time": None, "memory": None})
+            results.extend([None] * (len(inputs) - 1))
+            break
         else:
             # the whole run was cut short (Wandbox's own limit): count the first missing test as too slow
             results.append({"status_id": int(data.get("status") or 0), "status": "time_limit_exceeded", "stdout": "",

@@ -22,7 +22,7 @@ from app.db.connection import Jsonb
 from app.db.records import Record
 from app.providers import judge0
 from prepforge_ai.providers import nvidia
-from app.providers.judge0 import normalise_output
+from app.providers.judge0 import output_matches
 from app.services.coding import problem_sets
 from app.services.coding.generator import build_tests
 from prepforge_ai.interview.interview_ai import DISCLAIMER, get_interviewer
@@ -202,7 +202,7 @@ def _execute(p: Record, body: CodeIn, include_hidden: bool) -> tuple[str, int, i
     for index, (case, r) in enumerate(zip(cases, runs)):
         if r is None:
             break  # not run (stopped after an earlier failure)
-        ok = r["status"] == "accepted" and normalise_output(r["stdout"]) == normalise_output(case.expected_output)
+        ok = r["status"] == "accepted" and output_matches(r, case.expected_output)
         status = "passed" if ok else ("wrong_answer" if r["status"] == "accepted" else r["status"])
         passed += ok
         if not ok and overall_status == "accepted":
@@ -217,7 +217,8 @@ def _execute(p: Record, body: CodeIn, include_hidden: bool) -> tuple[str, int, i
                     "status": status,
                     "input": case.input_data,
                     "expected_output": case.expected_output,
-                    "stdout": r["stdout"][:4000],
+                    "stdout": r["stdout"][:4000] + ("\n... (long output: only the start is shown)"
+                                                    if r.get("stdout_hash") else ""),
                     "stderr": r["stderr"],
                     "compile_output": r["compile_output"],
                     "time": r["time"],

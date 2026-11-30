@@ -87,6 +87,15 @@ def normalise_output(text: str) -> str:
     return "\n".join(line.rstrip() for line in text.strip().splitlines())
 
 
+# Program ka output expected se match karta hai? Lambe outputs (Wandbox) sirf hash ke roop me aate hain.
+def output_matches(result: dict, expected: str) -> bool:
+    if result.get("stdout_hash"):
+        from app.providers.wandbox import output_hash
+
+        return result["stdout_hash"] == output_hash(expected)
+    return normalise_output(result["stdout"]) == normalise_output(expected)
+
+
 # Code + input Judge0 ko bhejo aur result lao.
 def run(language: str, source: str, stdin: str, time_limit: float, memory_limit_kb: int) -> dict:
     if _use_wandbox():
@@ -134,7 +143,31 @@ def run(language: str, source: str, stdin: str, time_limit: float, memory_limit_
     }
 
 
-WANDBOX_CHUNK = 26  # tests per Wandbox request
+WANDBOX_CHUNK = 26  # max tests per Wandbox request
+
+
+# Tests ko Wandbox requests me baanto: max 26 tests, aur expected outputs ka size reply-cap (~128 KB) me fit ho.
+def _wandbox_chunks(inputs: list[str], expected: list[str] | None) -> list[list[str]]:
+    from app.providers.wandbox import RESPONSE_BUDGET, batch_cost
+
+    chunks: list[list[str]] = [[]]
+    used = 0
+    for i, text in enumerate(inputs):
+        cost = batch_cost(expected[i]) if expected else 0
+        if chunks[-1] and (len(chunks[-1]) >= WANDBOX_CHUNK or used + cost > RESPONSE_BUDGET):
+            chunks.append([])
+            used = 0
+        chunks[-1].append(text)
+        used += cost
+    return chunks
+
+
+def _any_failed(results: list[dict | None], expected: list[str]) -> bool:
+    return any(
+        r is not None and (r["status"] != "accepted"
+                           or (i < len(expected) and not output_matches(r, expected[i])))
+        for i, r in enumerate(results)
+    )
 
 
 # Kai test inputs ek saath chalao. Wandbox: sab ek hi request me (batch harness).
@@ -145,16 +178,21 @@ def run_many(language: str, source: str, inputs: list[str], time_limit: float, m
     if _use_wandbox():
         from app.providers import wandbox
 
-        if len(inputs) <= WANDBOX_CHUNK:
-            return wandbox.run_batch(language, source, inputs, time_limit, stop)
-        # 100+ tests: one request each would hit Wandbox's own run-time cap (Java starts a JVM per test),
-        # so send chunks in parallel. _execute still stops reporting at the first failing test.
+        chunks = _wandbox_chunks(inputs, expected)
+        first = wandbox.run_batch(language, source, chunks[0], time_limit, stop)
+        if len(chunks) == 1:
+            return first
+        # A wrong/slow solution usually fails early: after the first chunk fails, don't spend more requests.
+        first_expected = (expected or [])[:len(chunks[0])]
+        if any(r is None or r["status"] == "compilation_error" for r in first) or (stop and _any_failed(first, first_expected)):
+            return first + [None] * (len(inputs) - len(first))
+        # The rest in parallel: one request for all 100+ tests would hit Wandbox's own run-time cap (Java starts a
+        # JVM per test). Few workers, because many parallel requests make Wandbox answer "busy".
         from concurrent.futures import ThreadPoolExecutor
 
-        chunks = [inputs[i:i + WANDBOX_CHUNK] for i in range(0, len(inputs), WANDBOX_CHUNK)]
-        with ThreadPoolExecutor(max_workers=4) as pool:
-            parts = list(pool.map(lambda c: wandbox.run_batch(language, source, c, time_limit, stop), chunks))
-        return [r for part in parts for r in part]
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            parts = list(pool.map(lambda c: wandbox.run_batch(language, source, c, time_limit, stop), chunks[1:]))
+        return first + [r for part in parts for r in part]
 
     from concurrent.futures import ThreadPoolExecutor
 
@@ -165,7 +203,7 @@ def run_many(language: str, source: str, inputs: list[str], time_limit: float, m
             results.extend(pool.map(lambda text: run(language, source, text, time_limit, memory_limit_kb), chunk))
             failed = any(
                 r["status"] != "accepted"
-                or (expected is not None and normalise_output(r["stdout"]) != normalise_output(expected[i]))
+                or (expected is not None and not output_matches(r, expected[i]))
                 for i, r in enumerate(results)
             )
             if failed and (stop or any(r["status"] == "compilation_error" for r in results if r)):

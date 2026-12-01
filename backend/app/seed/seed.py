@@ -96,7 +96,7 @@ def seed_all(db: Session) -> dict[str, int]:
     mapped = assign_companies(blanks, all_companies, counts)
     slug_of = {c["id"]: c["slug"] for c in all_companies}
     for i, q in enumerate(new_seed):
-        payload = {k: v for k, v in q.items() if k != "company"}
+        payload = {k: v for k, v in q.items() if k not in ("company", "tags")}  # tags are set below
         slug = q["company"] or slug_of.get(mapped.get(i))
         company = companies.get(slug) or db.scalar(select(Company).where(Company.slug == slug))
         if company is None:
@@ -112,7 +112,7 @@ def seed_all(db: Session) -> dict[str, int]:
                 license_note="AI-written practice question (PrepForge seed). Not a past recruitment question.",
                 batch_id=batch.id,
                 is_active=True,
-                tags=list(payload.get("tags") or []) + ([] if q["company"] else ["company-backfilled"]),
+                tags=list(q.get("tags") or []) + ([] if q["company"] else ["company-backfilled"]),
             )
         )
         existing_texts.add(q["question_text"])

@@ -11,11 +11,11 @@ __pycache__/
 .pytest_cache/
 coverage.xml
 htmlcov/
-.docs/
+
 # Local data: vector index, database backups, uploads, recordings
 backend/storage/
 backups/
-.docs/
+/docs/
 *.dump
 *.webm
 *.wav

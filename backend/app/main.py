@@ -7,7 +7,7 @@
 
 import logging
 from contextlib import asynccontextmanager
-
+from fastapi import APIRouter, Response
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -34,6 +34,9 @@ from app.core.logging import add_request_logging, configure_logging
 
 # Backwards compatibility: older tests import QuestionCreate from app.main.
 from app.schemas.questions import QuestionCreate  # noqa: F401
+
+
+
 
 # Logs ko JSON format me print karne ki setting.
 configure_logging(settings.log_level)
@@ -70,7 +73,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
     allow_credentials=True,
-    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+    allow_methods=["GET", "HEAD","POST", "PUT", "PATCH", "DELETE"],
     allow_headers=["Authorization", "Content-Type", "X-Request-ID"],
 )
 # Har request ka log (method, path, status, time) print hoga.
@@ -79,5 +82,8 @@ add_request_logging(app)
 register_error_handlers(app)
 
 # Har feature ka router app me jodo - tabhi uske URLs kaam karte hain.
-for module in (health, auth, admin, companies, questions, practice, reports, assessments, interviews, resumes, coding, analytics, retrieval, generation, question_pool):
+for module in (auth, admin, companies, questions, practice, reports, assessments, interviews, resumes, coding, analytics, retrieval, generation, question_pool):
     app.include_router(module.router)
+
+
+app.include_router(health.router)

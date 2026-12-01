@@ -2,7 +2,7 @@
 # Health check URLs: server zinda hai? database chal raha hai? kaunse AI services on hain?
 
 from fastapi import APIRouter
-
+from fastapi import Response
 from app.api.deps import DB
 from app.core.config import settings
 from app.providers import judge0
@@ -12,11 +12,15 @@ router = APIRouter(tags=["health"])
 
 
 # Sirf batata hai ki server chal raha hai.
+
 @router.get("/health")
-def health_check() -> dict[str, str]:
-    """Liveness: the process is up."""
+def health_check():
     return {"status": "ok"}
 
+
+@router.head("/health")
+def health_head():
+    return Response(status_code=200)
 
 # Database check + integrations ka status.
 @router.get("/health/ready")

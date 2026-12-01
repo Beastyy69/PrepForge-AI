@@ -1,6 +1,6 @@
 # ===== Yeh file kya karti hai =====
 # Question pool ka batch lifecycle.
-#   - "Utilized" = question kisi user ko kisi attempt (assessment) me mila (attempt_items me row hai).
+#   - "Utilized" = question kisi test me mila YA bank/topic practice me answer hua (question_pool.USED_SQL).
 #   - Ek time pe ek hi ACTIVE batch. Har question ek-ek karke replace NAHI hota.
 #   - Active batch ka utilization >= threshold (default 90%) -> naya batch (default 675 questions, 70% AI / 30% authentic).
 #   - Naya batch: (1) purane batch ke kabhi-na-diye questions, (2) reserve (kabhi active nahi hue),
@@ -23,6 +23,7 @@ from dataclasses import dataclass, field
 
 from app.core.config import settings
 from app.db.connection import Database, Jsonb, open_database
+from app.services.questions.question_pool import USED_SQL
 from prepforge_ai.providers.text import content_words
 
 logger = logging.getLogger("prepforge.question_pool")
@@ -57,11 +58,11 @@ def ai_target(size: int, ratio: float | None = None) -> int:
 
 
 def utilization(db: Database, batch_id: int) -> dict:
-    """{size, served, utilization}: served = batch questions given to a user in at least one attempt."""
+    """{size, served, utilization}: served = batch questions used anywhere (test, bank or topic practice)."""
     row = db.fetch_one(
-        """
+        f"""
         SELECT count(*) AS size,
-               count(*) FILTER (WHERE EXISTS (SELECT 1 FROM attempt_items ai WHERE ai.question_id = q.id)) AS served
+               count(*) FILTER (WHERE {USED_SQL}) AS served
         FROM questions q
         WHERE q.batch_id = %(batch_id)s
           AND q.question_type IN ('mcq', 'numeric')
@@ -147,10 +148,10 @@ def rebalance(db: Database, ratio: float | None = None) -> RebalanceResult:
     # Questions with no batch that are active (e.g. inserted by older code) belong to the active batch.
     db.execute("UPDATE questions SET batch_id = %(b)s WHERE batch_id IS NULL AND is_active", {"b": bid})
     rows = db.fetch_all(
-        """
+        f"""
         SELECT q.id, q.company_id, q.topic, q.difficulty, q.source_type, q.question_type, q.answer_check,
                q.is_active, q.batch_id,
-               EXISTS (SELECT 1 FROM attempt_items ai WHERE ai.question_id = q.id) AS served
+               {USED_SQL} AS served
         FROM questions q
         WHERE q.verification_status <> 'rejected' AND q.is_hidden = false
           AND (q.batch_id = %(b)s OR (q.batch_id IS NULL AND NOT q.is_active))
@@ -325,10 +326,10 @@ def _next_batch_locked(db: Database, *, force: bool, generate_ai: bool, progress
 
     # Everything that was ever in a batch and served, plus all earlier batch members -> must not repeat.
     previous = [r["question_text"] for r in db.fetch_all(
-        """
+        f"""
         SELECT question_text FROM questions q
         WHERE q.batch_id IS NOT NULL AND q.batch_id <> %(new)s
-          AND (EXISTS (SELECT 1 FROM attempt_items ai WHERE ai.question_id = q.id)
+          AND ({USED_SQL}
                OR q.batch_id IN (SELECT id FROM question_batches WHERE status = 'completed'))
         """,
         {"new": bid},
@@ -337,12 +338,12 @@ def _next_batch_locked(db: Database, *, force: bool, generate_ai: bool, progress
 
     # Candidates: never-served questions of the current batch + the reserve (never active).
     candidates = db.fetch_all(
-        """
+        f"""
         SELECT q.id, q.company_id, q.topic, q.difficulty, q.source_type, q.question_type, q.answer_check,
                q.question_text, false AS served
         FROM questions q
         WHERE q.verification_status <> 'rejected' AND q.is_hidden = false
-          AND NOT EXISTS (SELECT 1 FROM attempt_items ai WHERE ai.question_id = q.id)
+          AND NOT {USED_SQL}
           AND ((%(cur)s::int IS NOT NULL AND q.batch_id = %(cur)s) OR (q.batch_id IS NULL AND NOT q.is_active))
         ORDER BY q.id
         """,

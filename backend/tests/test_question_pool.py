@@ -398,3 +398,28 @@ def test_template_attempts_randomise_negative_marking(client, candidate, monkeyp
     assert t["negative_marks_random"] is True and t["negative_marks_if_on"] == settings.practice_negative_marks
     state = client.post("/assessments/attempts", json={"template_id": t["id"]}, headers=candidate).json()
     assert state["negative_marks"] in (0.0, settings.practice_negative_marks)
+
+
+def test_bank_and_practice_answers_count_as_seen_used_and_analytics(client, candidate, db):
+    ids = _add_ai(db, "wipro", 3, topic="Profit and loss", tag="bankused")
+    me = get_user_by_email(db, "candidate@example.com")
+    assert pool.served_ids(db, ids) == set()
+    # Question bank check -> seen for this user, saved result, and "used" for the batch.
+    r = client.post(f"/questions/{ids[0]}/check", json={"selected_option": 0, "shuffle": 5}, headers=candidate)
+    assert r.status_code == 200
+    assert pool.seen_ids(db, me.id, ids) == {ids[0]}
+    assert pool.served_ids(db, ids) == {ids[0]}
+    state = pool.my_practice_state(db, me.id, ids)
+    assert state[ids[0]]["seen"] and state[ids[0]]["last_result"] is not None
+    assert state[ids[1]] == {"seen": False, "last_result": None}
+    # Topic practice check -> also saved and used.
+    client.post("/practice/check", json={"question_id": ids[1], "selected_option": 0}, headers=candidate)
+    assert pool.served_ids(db, ids) == {ids[0], ids[1]}
+    # Bank list: the answered questions carry their state.
+    page = client.get("/questions", params={"topic": "Profit and loss", "company": "wipro", "page_size": 100},
+                      headers=candidate).json()
+    by_id = {q["id"]: q for q in page["items"]}
+    assert by_id[ids[0]]["seen"] and by_id[ids[0]]["last_result"] is not None
+    # Analytics: practice block counts both answers.
+    practice = client.get("/analytics/overview", headers=candidate).json()["practice"]
+    assert practice["answered"] >= 2 and {"bank", "practice"} <= {s["context"] for s in practice["by_source"]}

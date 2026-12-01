@@ -94,8 +94,9 @@ export function TopicPractice({ company, topics }: { company: string; topics: st
             <fieldset className="mt-3 space-y-1.5">
               <legend className="sr-only">Options</legend>
               {q.options.map((opt, i) => (
-                <label key={i} className="flex cursor-pointer items-center gap-2 rounded-md border border-border px-3 py-2 text-sm hover:bg-surface-muted">
-                  <input type="radio" name="topic-practice" checked={selected === i} onChange={() => setSelected(i)} />
+                <label key={i} className="flex cursor-pointer items-center gap-2 rounded-lg border border-border px-3 py-2.5 text-sm transition-colors duration-150 hover:border-primary/40 hover:bg-surface-muted has-[:checked]:border-primary has-[:checked]:bg-primary-soft">
+                  <input type="radio" name="topic-practice" checked={selected === i} disabled={checked !== null}
+                    onChange={() => setSelected(i)} />
                   {opt}
                   {checked?.correct_option_index === i && <Badge tone="success" className="ml-auto">Correct answer</Badge>}
                 </label>
@@ -104,11 +105,13 @@ export function TopicPractice({ company, topics }: { company: string; topics: st
           )}
           {q.question_type === "numeric" && (
             <div className="mt-3 max-w-xs">
-              <Input aria-label="Your answer" inputMode="decimal" value={numeric} onChange={(e) => setNumeric(e.target.value)} />
+              <Input aria-label="Your answer" inputMode="decimal" value={numeric} disabled={checked !== null}
+                onChange={(e) => setNumeric(e.target.value)} />
             </div>
           )}
           <div className="mt-3 flex items-center gap-2">
-            <Button size="sm" onClick={check} disabled={q.question_type === "mcq" ? selected === null : numeric === ""}>
+            <Button size="sm" onClick={check}
+              disabled={checked !== null || (q.question_type === "mcq" ? selected === null : !Number.isFinite(Number(numeric)) || numeric.trim() === "")}>
               Check answer
             </Button>
             {checked && <Badge tone={checked.is_correct ? "success" : "danger"}>{checked.is_correct ? "Correct" : "Incorrect"}</Badge>}

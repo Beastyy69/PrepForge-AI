@@ -7,6 +7,7 @@
 from datetime import date, datetime
 
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     Date,
     DateTime,
@@ -116,6 +117,22 @@ class Notification(Base):
     link: Mapped[str | None] = mapped_column(Text)
     read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+# Question bank / topic practice me diya answer (migration 0009). question_id NULL = template variant.
+class PracticeAnswer(Base):
+    __tablename__ = "practice_answers"
+
+    id: Mapped[int] = mapped_column(Integer, Identity(always=True), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    question_id: Mapped[int | None] = mapped_column(ForeignKey("questions.id", ondelete="SET NULL"), index=True)
+    context: Mapped[str] = mapped_column(Text)
+    topic: Mapped[str] = mapped_column(Text)
+    category: Mapped[str] = mapped_column(Text)
+    is_correct: Mapped[bool] = mapped_column(Boolean)
+    answered_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (CheckConstraint("context IN ('bank','practice')", name="ck_practice_answers_context"),)
 
 
 # Student ne answer submit kar diya -> ab is question ka answer/explanation dekh sakta hai (migration 0006).

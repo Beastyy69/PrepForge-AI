@@ -123,6 +123,27 @@ def overview(db: DB, user: CurrentUser):
         for dim, value in (technical.get("dimension_averages") or {}).items():
             interview_dims[dim].append(value)
 
+    # Question bank + company topic practice ke answers (practice_answers, migration 0009). Test score se alag.
+    practice_rows = db.fetch_all(
+        """
+        SELECT context, category, topic, count(*) AS answered, count(*) FILTER (WHERE is_correct) AS correct
+        FROM practice_answers
+        WHERE user_id = %(user_id)s
+        GROUP BY context, category, topic
+        """,
+        params,
+    )
+    p_cat: dict[str, dict] = defaultdict(lambda: {"answered": 0, "correct": 0})
+    p_src: dict[str, dict] = defaultdict(lambda: {"answered": 0, "correct": 0})
+    p_topic: dict[str, dict] = defaultdict(lambda: {"answered": 0, "correct": 0, "category": ""})
+    for r in practice_rows:
+        for bucket in (p_cat[r["category"]], p_src[r["context"]], p_topic[r["topic"]]):
+            bucket["answered"] += r["answered"]
+            bucket["correct"] += r["correct"]
+        p_topic[r["topic"]]["category"] = r["category"]
+    p_answered = sum(v["answered"] for v in p_src.values())
+    p_correct = sum(v["correct"] for v in p_src.values())
+
     # Coding submissions ke numbers.
     subs = [Record(r) for r in db.fetch_all(
         "SELECT problem_id, status FROM coding_submissions WHERE user_id = %(user_id)s AND kind = 'submit'", params
@@ -141,6 +162,19 @@ def overview(db: DB, user: CurrentUser):
             "topic_accuracy": topic_rows,
             "weak_topics": weak,
             "weak_topic_rule": f"Accuracy below {WEAK_THRESHOLD:.0f}% with at least {MIN_ATTEMPTS} answered questions.",
+        },
+        "practice": {
+            "label": "Question bank and company topic practice. Separate from timed test scores.",
+            "answered": p_answered,
+            "correct": p_correct,
+            "accuracy": pct(p_correct, p_answered),
+            "by_source": [{"context": k, **v, "accuracy": pct(v["correct"], v["answered"])} for k, v in sorted(p_src.items())],
+            "category_accuracy": [
+                {"category": k, **v, "accuracy": pct(v["correct"], v["answered"])} for k, v in sorted(p_cat.items())
+            ],
+            "topic_accuracy": [
+                {"topic": k, **v, "accuracy": pct(v["correct"], v["answered"])} for k, v in sorted(p_topic.items())
+            ],
         },
         "ai_practice_feedback": {
             "label": "AI-generated practice feedback (1-5 rubric). Not an objective score and not a hiring prediction.",

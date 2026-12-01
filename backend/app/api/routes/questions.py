@@ -58,15 +58,25 @@ def _reindex(question: QuestionRecord) -> None:
 
 
 # Candidate ko har question ke options apne (stable) order me dikhte hain; admin ko original order.
-def _for_user(question: QuestionRecord, user, model=QuestionPublic):
+def _for_user(question: QuestionRecord, user, model=QuestionPublic, shuffle: int | None = None):
     out = model.model_validate(question)
     if user.role == "admin" or question.question_type != "mcq" or not question.options:
         return out
-    order = pool.user_order(user.id, question.id, len(question.options))
+    order = pool.user_order(user.id, question.id, len(question.options), shuffle)
     out.options = [question.options[i] for i in order]
     if getattr(out, "correct_option_index", None) is not None:
         out.correct_option_index = order.index(question.correct_option_index)
     return out
+
+
+def _maybe_next_batch(db) -> None:
+    # Practice answers bhi utilization badhate hain -> threshold pahuncha to background me agla batch.
+    from app.services.questions import batches
+
+    try:
+        batches.maybe_trigger(db)
+    except Exception:  # noqa: BLE001 - pool bookkeeping must never break answering
+        logger.exception("batch_trigger_failed")
 
 
 def _visible(question: QuestionRecord | None, user) -> QuestionRecord:
@@ -91,6 +101,7 @@ def list_questions(
     company: Annotated[str | None, Query(description="Company slug")] = None,
     page: Annotated[int, Query(ge=1)] = 1,
     page_size: Annotated[int, Query(ge=1, le=100)] = 20,
+    shuffle: Annotated[int | None, Query(ge=0, le=2**31 - 1, description="Per-visit shuffle seed")] = None,
 ):
     # Every filter is optional: a value of NULL (None in Python) switches that filter off.
     params = {
@@ -109,15 +120,22 @@ def list_questions(
     }
     if user.role != "admin":
         # Candidates: a personal, scrambled set of at most BANK_SIZE questions (authentic + AI mixed).
-        ids = pool.bank_selection(
-            db.fetch_all(f"SELECT q.id, q.source_type FROM questions AS q WHERE {LIST_WHERE}", params), user.id,
-        )
+        matching = db.fetch_all(f"SELECT q.id, q.source_type FROM questions AS q WHERE {LIST_WHERE}", params)
+        # Jo is user ne kahin bhi dekh/answer kar liye (bank, topic practice, test) woh set ke aakhir me.
+        seen = pool.seen_ids(db, user.id, [r["id"] for r in matching])
+        ids = pool.bank_selection(matching, user.id, shuffle=shuffle, seen=seen)
         page_ids = ids[params["offset"]: params["offset"] + page_size]
         rows = fetch_questions(db, f"SELECT {QUESTION_COLUMNS} FROM questions AS q WHERE q.id = ANY(%(ids)s)",
                                {"ids": page_ids}) if page_ids else []
         rank = {qid: i for i, qid in enumerate(page_ids)}
         rows.sort(key=lambda r: rank[r.id])
-        return Page(items=[_for_user(r, user) for r in rows], total=len(ids), page=page, page_size=page_size)
+        state = pool.my_practice_state(db, user.id, page_ids)
+        items = []
+        for r in rows:
+            out = _for_user(r, user, shuffle=shuffle)
+            out.seen, out.last_result = state[r.id]["seen"], state[r.id]["last_result"]
+            items.append(out)
+        return Page(items=items, total=len(ids), page=page, page_size=page_size)
 
     total = db.fetch_value(f"SELECT count(*) FROM questions AS q WHERE {LIST_WHERE}", params)  # for pagination
     rows = fetch_questions(
@@ -162,10 +180,14 @@ def list_topics(db: DB, _: CurrentUser):
     return [r["topic"] for r in db.fetch_all("SELECT DISTINCT topic FROM questions WHERE is_active ORDER BY topic")]
 
 
+# Bank ka shuffle seed: list isi seed se aayi thi, to options ka order bhi isi se (check/answer/report me same).
+ShuffleSeed = Annotated[int | None, Query(ge=0, le=2**31 - 1, description="Shuffle seed the list was loaded with")]
+
+
 # Ek question (answer ke bina).
 @router.get("/{question_id}", response_model=QuestionPublic)
-def get_question(question_id: int, db: DB, user: CurrentUser):
-    return _for_user(_visible(load_question(db, question_id), user), user)
+def get_question(question_id: int, db: DB, user: CurrentUser, shuffle: ShuffleSeed = None):
+    return _for_user(_visible(load_question(db, question_id), user), user, shuffle=shuffle)
 
 
 # Hint: answer bataye bina chhoti madad (kabhi bhi mil sakti hai).
@@ -177,7 +199,7 @@ def get_hint(question_id: int, db: DB, user: CurrentUser):
 
 # Practice ke liye answer + explanation - student ko sirf apna answer check karne ke BAAD.
 @router.get("/{question_id}/answer", response_model=QuestionWithAnswer)
-def reveal_answer(question_id: int, db: DB, user: CurrentUser):
+def reveal_answer(question_id: int, db: DB, user: CurrentUser, shuffle: ShuffleSeed = None):
     """Reveal the explanation/answer (in this user's option order).
 
     Candidates get it only after submitting an answer via /check (objective questions); before that they
@@ -187,7 +209,7 @@ def reveal_answer(question_id: int, db: DB, user: CurrentUser):
     if (user.role != "admin" and question.question_type in ("mcq", "numeric")
             and not hints.is_unlocked(db, user.id, question.id)):
         raise AppError(403, "answer_locked", "Submit your answer first; use a hint if you are stuck")
-    out = _for_user(question, user, QuestionWithAnswer)
+    out = _for_user(question, user, QuestionWithAnswer, shuffle=shuffle)
     if user.role != "admin":
         out.generation_meta = None  # check details stay admin-only
     return out
@@ -202,13 +224,18 @@ def check_answer(question_id: int, body: PracticeCheckRequest, db: DB, user: Cur
         raise AppError(400, "not_objective", "Only MCQ and numeric questions can be auto-checked")
     shown_key = question.correct_option_index
     if user.role != "admin" and question.question_type == "mcq" and question.options:
-        shown_key = pool.user_order(user.id, question.id, len(question.options)).index(question.correct_option_index)
+        order = pool.user_order(user.id, question.id, len(question.options), body.shuffle)
+        shown_key = order.index(question.correct_option_index)
     key = scoring.AnswerKey(question.question_type, shown_key, question.numeric_answer, question.numeric_tolerance)
     correct = scoring.is_correct(key, body.selected_option, body.numeric_response)
     if correct is None:
         raise AppError(422, "validation_error", "Choose an option or enter an answer first")
     hints.unlock(db, user.id, question.id)  # answer submitted -> answer + explanation may be shown now
+    if user.role != "admin":
+        # Seen + result save (analytics) + question "used" ho gaya (batch utilization).
+        pool.record_practice_answer(db, user.id, question.id, "bank", question.topic, question.category, bool(correct))
     db.commit()
+    _maybe_next_batch(db)
     return PracticeCheckResponse(
         is_correct=bool(correct),
         correct_option_index=shown_key,

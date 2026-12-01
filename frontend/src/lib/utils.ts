@@ -17,6 +17,7 @@ export const CATEGORY_LABELS: Record<string, string> = {
   hr: "HR interview",
   behavioural: "Behavioural",
   managerial: "Managerial",
+  ui_ux_design: "UI/UX design",
   general: "General",
 };
 
@@ -28,6 +29,7 @@ export const OBJECTIVE_CATEGORIES = [
   "data_interpretation",
   "programming_logic",
   "cs_fundamentals",
+  "ui_ux_design",
 ];
 
 export const SOURCE_LABELS: Record<string, string> = {

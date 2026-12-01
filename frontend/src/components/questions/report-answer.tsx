@@ -6,7 +6,7 @@ import { Alert, Button, Field, Input, Textarea } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api";
 
 /** "Report a wrong answer": reason + optional correct answer. 3+ different users hide the question until review. */
-export function ReportWrongAnswer({ endpoint }: { endpoint: string }) {
+export function ReportWrongAnswer({ endpoint, extra }: { endpoint: string; extra?: Record<string, unknown> }) {
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("");
   const [suggested, setSuggested] = useState("");
@@ -19,7 +19,7 @@ export function ReportWrongAnswer({ endpoint }: { endpoint: string }) {
     setBusy(true);
     setError(null);
     try {
-      await api(endpoint, { method: "POST", body: { reason, suggested_answer: suggested || null } });
+      await api(endpoint, { method: "POST", body: { ...extra, reason, suggested_answer: suggested || null } });
       setDone("Thanks! An admin will review this question. You'll get a notification when it's resolved.");
       setOpen(false);
     } catch (err) {

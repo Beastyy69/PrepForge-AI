@@ -46,8 +46,11 @@ unused questions of the old batch ─┼─► building ─► active ─► com
 AI generator (if configured) ──────┘        (one active batch at a time)
 ```
 
-- **Utilized** means the question has been given to a user in an assessment attempt (it has an `attempt_items`
-  row). Utilization = served objective questions in the batch ÷ objective questions in the batch.
+- **Utilized** (used) means the question has been given to a user in an assessment attempt (it has an
+  `attempt_items` row) **or** a user has answered it in the question bank or company topic practice (it has a
+  `practice_answers` row, migration 0009). Utilization = used objective questions in the batch ÷ objective
+  questions in the batch. Answering in the bank or practice also marks the question as seen for that user, so tests
+  and practice serve it later; the bank lists unseen questions first.
 - A new batch is built **only** when the active batch reaches `QUESTION_BATCH_THRESHOLD` (default 90%), or when an
   admin forces it. Questions are never replaced one by one.
 - The new batch targets `QUESTION_BATCH_SIZE` questions (default 675) at a 70/30 mix. Each company keeps its share

@@ -101,7 +101,17 @@ def check(body: CheckIn, db: DB, user: CurrentUser):
         raise AppError(422, "validation_error", "Choose an option or enter an answer first")
     if body.variant is None:
         hints.unlock(db, user.id, q.id)
-        db.commit()
+    # Har answer save: analytics ka "Practice" block + pool question "used" (batch utilization).
+    pool.record_practice_answer(db, user.id, None if body.variant is not None else q.id, "practice",
+                                snap["topic"], snap["category"], bool(correct))
+    db.commit()
+    if body.variant is None:
+        from app.services.questions import batches
+
+        try:
+            batches.maybe_trigger(db)
+        except Exception:  # noqa: BLE001 - pool bookkeeping must never break answering
+            pool.logger.exception("batch_trigger_failed")
     return {
         "is_correct": bool(correct),
         "correct_option_index": snap.get("correct_option_index"),

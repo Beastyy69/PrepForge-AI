@@ -17,6 +17,7 @@ CATEGORY_FALLBACK = {
     "technical": ["microsoft", "google", "amazon", "nvidia", "cognizant", "hcltech"],
     "numerical_ability": ["tcs", "accenture"],
     "data_interpretation": ["tcs", "infosys", "godrej"],
+    "ui_ux_design": ["google", "microsoft", "amazon", "accenture", "deloitte"],
     "general": ["tcs", "infosys", "accenture"],
 }
 

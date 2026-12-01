@@ -10,6 +10,7 @@ from app.models.core import Company, Question, User
 from app.models.patterns import (
     Notification,
     PatternSource,
+    PracticeAnswer,
     QuestionAnswerUnlock,
     QuestionPatternSource,
     QuestionReport,
@@ -39,6 +40,7 @@ __all__ = [
     "InterviewTurn",
     "Notification",
     "PatternSource",
+    "PracticeAnswer",
     "Question",
     "QuestionAnswerUnlock",
     "QuestionBatch",

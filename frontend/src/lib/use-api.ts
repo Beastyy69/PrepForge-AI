@@ -12,6 +12,7 @@ export function useApi<T>(loader: () => Promise<T>, deps: unknown[] = []) {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const loaderRef = useRef(loader);
+  const requestId = useRef(0); // only the newest request may update state (no stale results on fast filter changes)
   const key = JSON.stringify(deps);
 
   useEffect(() => {
@@ -19,14 +20,16 @@ export function useApi<T>(loader: () => Promise<T>, deps: unknown[] = []) {
   });
 
   const reload = useCallback(async () => {
+    const id = ++requestId.current;
     setLoading(true);
     setError(null);
     try {
-      setData(await loaderRef.current());
+      const result = await loaderRef.current();
+      if (id === requestId.current) setData(result);
     } catch (e) {
-      setError(errorMessage(e));
+      if (id === requestId.current) setError(errorMessage(e));
     } finally {
-      setLoading(false);
+      if (id === requestId.current) setLoading(false);
     }
   }, []);
 

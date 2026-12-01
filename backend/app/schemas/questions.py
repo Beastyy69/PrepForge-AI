@@ -30,6 +30,7 @@ Category = Literal[
     "hr",
     "behavioural",
     "managerial",
+    "ui_ux_design",
     "general",
 ]
 
@@ -138,6 +139,9 @@ class QuestionPublic(ORMModel):
     license_note: str | None
     tags: list[str]
     company: CompanyBrief | None
+    # Candidate ka apna haal (sirf question bank list me bhara jaata hai).
+    seen: bool = False  # dekha / answer kiya kahin bhi (bank, practice, test)
+    last_result: bool | None = None  # bank/practice me last answer sahi tha? None = abhi answer nahi kiya
     source_name: str | None = None
     source_reference: str | None = None
     batch_id: int | None = None
@@ -171,7 +175,8 @@ class ReviewRequest(BaseModel):
 # Practice me user ka answer check karne ka input.
 class PracticeCheckRequest(BaseModel):
     selected_option: int | None = Field(default=None, ge=0)
-    numeric_response: float | None = None
+    numeric_response: float | None = Field(default=None, allow_inf_nan=False)
+    shuffle: int | None = Field(default=None, ge=0, le=2**31 - 1)  # the bank's shuffle seed (option order)
 
 
 class PracticeCheckResponse(BaseModel):

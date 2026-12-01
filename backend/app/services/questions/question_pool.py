@@ -84,36 +84,53 @@ def shuffled(options: list[str], correct: int | None, seed: int) -> tuple[list[s
     return shown, (order.index(correct) if correct is not None else None), order
 
 
-def user_order(user_id: int, question_id: int, n: int) -> list[int]:
-    """Question bank ke liye har user ka apna (stable) option order."""
+def bank_option_seed(user_id: int, question_id: int, shuffle: int | None = None) -> int:
+    """Option-order seed for the question bank / practice. `shuffle` = the bank's per-visit shuffle seed."""
+    if shuffle is None:
+        return make_seed("bank", user_id, question_id)
+    return make_seed("bank", user_id, question_id, shuffle)
+
+
+def user_order(user_id: int, question_id: int, n: int, shuffle: int | None = None) -> list[int]:
+    """Question bank ke liye user ka option order (same user + same shuffle seed => same order)."""
     order = list(range(n))
-    random.Random(make_seed("bank", user_id, question_id)).shuffle(order)
+    random.Random(bank_option_seed(user_id, question_id, shuffle)).shuffle(order)
     return order
 
 
 BANK_SIZE = 50  # a candidate sees at most this many questions in the question bank
 
 
-def bank_selection(rows: list[dict], user_id: int, size: int = BANK_SIZE) -> list[int]:
+def bank_selection(rows: list[dict], user_id: int, size: int = BANK_SIZE, shuffle: int | None = None,
+                   seen: set[int] | None = None) -> list[int]:
     """Question bank ke liye har user ka apna scrambled set (max `size`).
 
     rows: matching questions as {"id", "source_type"}. Authentic and AI-generated questions are shuffled separately
     with a per-user seed and then interleaved (authentic, AI, authentic, ...), so every user gets a different mix of
-    both. When one kind runs out the other fills the rest. Same user + same filters => same order (stable paging).
+    both. When one kind runs out the other fills the rest. Same user + same filters + same `shuffle` => same order
+    (stable paging). The client sends a new `shuffle` seed on every visit / "Shuffle" click, so the bank reshuffles.
+    `seen`: questions this user already saw or answered anywhere (bank, practice, tests) - they go to the back.
     """
-    rng = random.Random(make_seed("bank-list", user_id))
+    seen = seen or set()
+    rng = random.Random(make_seed("bank-list", user_id) if shuffle is None else make_seed("bank-list", user_id, shuffle))
     groups: dict[str, list[int]] = {"authentic": [], "ai_generated": []}
     for r in sorted(rows, key=lambda r: r["id"]):  # sort first so the shuffle does not depend on DB row order
         groups.setdefault(r["source_type"], []).append(r["id"])
     for ids in groups.values():
         rng.shuffle(ids)
+        ids.sort(key=lambda i: i in seen)  # stable: unseen first (still shuffled), already-seen at the back
     lanes = [ids for ids in groups.values() if ids]
     rng.shuffle(lanes)  # some users start with an authentic question, some with an AI one
     out: list[int] = []
-    while len(out) < size and any(lanes):
-        for ids in lanes:
-            if ids and len(out) < size:
-                out.append(ids.pop())
+    fresh = [[i for i in ids if i not in seen] for ids in lanes]
+    old = [[i for i in ids if i in seen] for ids in lanes]
+    for part in (fresh, old):  # interleave unseen questions first, then the seen ones
+        pos = [0] * len(part)
+        while len(out) < size and any(pos[k] < len(ids) for k, ids in enumerate(part)):
+            for k, ids in enumerate(part):
+                if pos[k] < len(ids) and len(out) < size:
+                    out.append(ids[pos[k]])
+                    pos[k] += 1
     return out
 
 
@@ -167,14 +184,55 @@ def seen_ids(db: Database, user_id: int, ids: list[int]) -> set[int]:
     return {r["question_id"] for r in rows}
 
 
+# "Used" (batch utilization): question kisi test me diya gaya YA bank/topic practice me kisi ne answer kiya.
+# Batches aur selection dono isi ek definition ko use karte hain (q = questions table ka alias).
+USED_SQL = """(EXISTS (SELECT 1 FROM attempt_items ai WHERE ai.question_id = q.id)
+               OR EXISTS (SELECT 1 FROM practice_answers pa WHERE pa.question_id = q.id))"""
+
+
 def served_ids(db: Database, ids: list[int]) -> set[int]:
-    """Questions already given to ANY user in an attempt (batch utilization)."""
+    """Questions already used by ANY user: given in an attempt or answered in bank/practice (batch utilization)."""
     if not ids:
         return set()
     rows = db.fetch_all(
-        "SELECT DISTINCT question_id FROM attempt_items WHERE question_id = ANY(%(ids)s)", {"ids": list(ids)}
+        f"SELECT q.id FROM questions AS q WHERE q.id = ANY(%(ids)s) AND {USED_SQL}", {"ids": list(ids)}
     )
-    return {r["question_id"] for r in rows}
+    return {r["id"] for r in rows}
+
+
+def record_practice_answer(db: Database, user_id: int, question_id: int | None, context: str, topic: str,
+                           category: str, is_correct: bool) -> None:
+    """Bank / topic practice answer save karo (analytics + 'used'). Pool question ho to seen bhi mark karo."""
+    db.execute(
+        """
+        INSERT INTO practice_answers (user_id, question_id, context, topic, category, is_correct)
+        VALUES (%(u)s, %(q)s, %(c)s, %(t)s, %(cat)s, %(ok)s)
+        """,
+        {"u": user_id, "q": question_id, "c": context, "t": topic, "cat": category, "ok": is_correct},
+    )
+    if question_id is not None:
+        mark_seen(db, user_id, [question_id], context)
+
+
+def my_practice_state(db: Database, user_id: int, ids: list[int]) -> dict[int, dict]:
+    """{question_id: {"seen": bool, "last_result": bool | None}} for the question bank cards."""
+    if not ids:
+        return {}
+    out = {i: {"seen": False, "last_result": None} for i in ids}
+    for i in seen_ids(db, user_id, ids):
+        out[i]["seen"] = True
+    rows = db.fetch_all(
+        """
+        SELECT DISTINCT ON (question_id) question_id, is_correct
+        FROM practice_answers
+        WHERE user_id = %(u)s AND question_id = ANY(%(ids)s)
+        ORDER BY question_id, answered_at DESC, id DESC
+        """,
+        {"u": user_id, "ids": list(ids)},
+    )
+    for r in rows:
+        out[r["question_id"]].update(seen=True, last_result=r["is_correct"])
+    return out
 
 
 def _unused_first(db: Database, items: list[QuestionRecord], rng: random.Random) -> list[QuestionRecord]:

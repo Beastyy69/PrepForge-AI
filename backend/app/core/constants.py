@@ -39,6 +39,7 @@ CATEGORIES = (
     "hr",
     "behavioural",
     "managerial",
+    "ui_ux_design",  # UI/UX designer role: usability, accessibility, research, visual & interaction design
     "general",
 )
 OBJECTIVE_TYPES = ("mcq", "numeric")

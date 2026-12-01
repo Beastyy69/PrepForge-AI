@@ -26,6 +26,7 @@ router = APIRouter(tags=["reports"])
 class ReportIn(BaseModel):
     reason: str = Field(min_length=5, max_length=1000)
     suggested_answer: str | None = Field(default=None, max_length=500)
+    shuffle: int | None = Field(default=None, ge=0, le=2**31 - 1)  # question bank shuffle seed (option order)
 
 
 class ResolveIn(BaseModel):
@@ -44,7 +45,7 @@ def report_question(question_id: int, body: ReportIn, db: DB, user: CurrentUser)
         raise not_found("Question")
     snapshot = None
     if q.question_type == "mcq" and q.options:
-        order = pool.user_order(user.id, q.id, len(q.options))
+        order = pool.user_order(user.id, q.id, len(q.options), body.shuffle)
         snapshot = {"question_text": q.question_text, "options": [q.options[i] for i in order], "option_order": order}
     out = reports.report_question(db, user, q, body.reason.strip(), (body.suggested_answer or "").strip() or None, snapshot)
     db.commit()

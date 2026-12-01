@@ -61,8 +61,9 @@ def reindex() -> None:
 #   python -m app.cli generate --company tcs --per-topic 3
 #   python -m app.cli generate --all --per-topic 2 --only template
 #   python -m app.cli generate --all --only ai --fill-to 50   (har company+topic AI pool ko 50 tak bharo)
+#   python -m app.cli generate --track ui_ux_design --per-topic 3   (UI/UX role track: Google/Microsoft/Amazon)
 def generate(company_slug: str | None, per_topic: int, only: str | None, difficulty: str, fill_to: int | None = None,
-             workers: int = 1) -> None:
+             workers: int = 1, track: str | None = None) -> None:
     """Har company+topic ke liye questions. --fill-to: pool ko N tak bharo (resumable: sirf kami poori karta hai).
     Kaam 10-10 ke chunks me commit hota hai, taaki beech me rukne pe bhi bana hua kaam bach jaaye."""
     import threading
@@ -71,7 +72,7 @@ def generate(company_slug: str | None, per_topic: int, only: str | None, difficu
 
     from app.db.records import Record
     from app.repositories.companies import COMPANY_COLUMNS, get_company
-    from app.services.questions.question_generation import generate_for_topic, method_for
+    from app.services.questions.question_generation import generate_for_topic, method_for, sections_for
 
     with open_database() as db:
         rows = db.fetch_all(
@@ -85,7 +86,9 @@ def generate(company_slug: str | None, per_topic: int, only: str | None, difficu
         )
         jobs = []
         for company in (Record(r) for r in rows):
-            for section in company.topic_map["sections"]:
+            for section in sections_for(company):  # test pattern + role tracks (e.g. UI/UX design)
+                if track and section.get("track") != track:
+                    continue
                 for topic in dict.fromkeys(section["topics"]):
                     if only and method_for(topic) != only:
                         continue
@@ -286,6 +289,7 @@ def main() -> None:
     gen.add_argument("--fill-to", type=int, help="top each company+topic pool up to this many questions (e.g. 50)")
     gen.add_argument("--workers", type=int, default=1, help="company-topic jobs to run in parallel")
     gen.add_argument("--difficulty", default="medium", choices=["easy", "medium", "hard", "mixed"])
+    gen.add_argument("--track", choices=["ui_ux_design"], help="only this role track's topics (e.g. ui_ux_design)")
     rep = sub.add_parser("pool-report")
     rep.add_argument("--json", action="store_true")
     sub.add_parser("pool-rebalance")
@@ -314,9 +318,10 @@ def main() -> None:
     elif args.command == "sync-patterns":
         sync_patterns()
     elif args.command == "generate":
-        if not args.company and not args.all:
-            sys.exit("Use --company <slug> or --all")
-        generate(None if args.all else args.company, args.per_topic, args.only, args.difficulty, args.fill_to, args.workers)
+        if not args.company and not args.all and not args.track:
+            sys.exit("Use --company <slug>, --all or --track ui_ux_design")
+        generate(None if (args.all or not args.company) else args.company, args.per_topic, args.only, args.difficulty, args.fill_to, args.workers,
+                 args.track)
 
 
 if __name__ == "__main__":

@@ -48,6 +48,34 @@ STRONG_CONFIDENCE = ("official", "multiple_reports")
 AUTHENTIC_ANSWER_CHECKS = ("code_computed", "code_executed", "published_source")
 
 
+# Role tracks: topics asked for a ROLE (e.g. UI/UX designer interviews), not part of any company's test pattern.
+# They are NOT written into company topic maps (those describe researched company tests); instead these
+# companies get the track as an extra generator section, labelled with the track's own name.
+ROLE_TRACKS = {
+    "ui_ux_design": {
+        "section": "UI/UX design",
+        "test_name": "UI/UX design interview",
+        "companies": ("google", "microsoft", "amazon"),
+        "topics": [
+            "Usability principles", "Accessibility", "User research", "Information architecture",
+            "Interaction design", "Visual design", "Design systems", "Design process",
+        ],
+    },
+}
+TRACK_LICENSE_NOTE = "Original practice question for a role interview topic. Not an actual past question."
+
+
+def track_sections(company: Company) -> list[dict]:
+    """Extra generator sections for the role tracks this company is attributed to."""
+    return [{"name": t["section"], "category": key, "topics": list(t["topics"]), "track": key}
+            for key, t in ROLE_TRACKS.items() if company.slug in t["companies"]]
+
+
+def sections_for(company: Company) -> list[dict]:
+    """Company test-pattern sections first, then role-track sections (a topic-map topic always wins)."""
+    return list((company.topic_map or {}).get("sections", [])) + track_sections(company)
+
+
 def authentic_reference(company: Company, topic: str, source: PatternSource) -> str:
     test = (company.topic_map or {}).get("test_name") or company.name
     return (
@@ -104,11 +132,12 @@ class _CodeBatch(BaseModel):
 # ---------- helpers ----------
 
 def find_topic(company: Company, topic: str) -> dict | None:
-    """Company topic map me topic dhoondo -> {section, category, topic}."""
-    for section in (company.topic_map or {}).get("sections", []):
+    """Company topic map (then role tracks) me topic dhoondo -> {section, category, topic, track}."""
+    for section in sections_for(company):
         for t in section.get("topics", []):
             if t.lower() == topic.lower():
-                return {"section": section["name"], "category": section["category"], "topic": t}
+                return {"section": section["name"], "category": section["category"], "topic": t,
+                        "track": section.get("track")}
     return None
 
 
@@ -118,6 +147,30 @@ def method_for(topic: str) -> str:
     if topic in CODE_TOPICS:
         return "code"
     return "ai"
+
+
+def ai_generate_track(track: str, topic: str, difficulty: str, count: int, avoid: list[str]) -> list[Candidate]:
+    """Role-track prompt (e.g. UI/UX designer interview): no company test pattern, only established principles."""
+    t = ROLE_TRACKS[track]
+    avoid_block = "\n".join(f"- {a[:160]}" for a in avoid[:15]) or "- (none)"
+    prompt = f"""Write {count} multiple-choice questions on "{topic}" for a {t["test_name"]} (candidates applying for
+{t["section"]} roles). Difficulty: {difficulty}.
+Test widely accepted knowledge that a designer is expected to know and that standard references state clearly,
+for example W3C WCAG success criteria, Nielsen Norman Group usability heuristics and research methods, the laws of
+UX (Fitts, Hick, Jakob), Gestalt principles, ISO 9241, the Design Council Double Diamond and Atomic Design.
+Prefer short realistic scenarios ("A team wants to...", "A checkout form...") over bare definitions.
+Rules:
+- Original wording; do NOT reproduce any specific real, leaked or published question.
+- Exactly 4 options, exactly ONE correct. Never use "All of the above", "None of the above" or "Cannot be determined".
+- No questions of taste or opinion: the correct option must be a fact stated in a standard reference.
+- Use exact numbers from the standard when a number is asked (e.g. WCAG ratios and sizes).
+- explanation: name the principle or standard and say why the correct option follows from it.
+- numeric_answer: the final numeric value if the answer is a number, otherwise null.
+Do not repeat these existing questions:
+{avoid_block}
+JSON shape: {{"questions": [{{"question": str, "options": [str, str, str, str], "correct_index": 0-3,
+"explanation": str, "numeric_answer": number|null}}]}}"""
+    return _ask_mcq(prompt, count)
 
 
 def similar_to_label(company: Company, topic: str) -> str:
@@ -457,9 +510,14 @@ def generate_for_topic(
     found = find_topic(company, topic)
     if found is None:
         raise ValueError(f"Topic '{topic}' is not in {company.name}'s topic map")
+    track = found.get("track")
+    if track and authentic:
+        raise ValueError(f"'{found['topic']}' is a role-track topic with no documented company pattern; authentic "
+                         "questions for it are added by hand with a cited source (seed)")
     method = method_for(found["topic"])
     result = GenerationResult(method=method)
-    label = similar_to_label(company, found["topic"])
+    label = (f"{ROLE_TRACKS[track]['test_name']} · {found['topic']}" if track
+             else similar_to_label(company, found["topic"]))
     accepted_texts: list[str] = []
     now = datetime.now(UTC).isoformat()
     if authentic:
@@ -470,6 +528,8 @@ def generate_for_topic(
         if method == "ai" and not av.answer_search.enabled():
             raise ValueError("Authentic questions on this topic need a published-source answer check "
                              "(set ANSWER_SOURCE_PROVIDER=wikipedia or brave)")
+    elif track:
+        evidence = []  # a role track is not a company test pattern, so there is no pattern evidence to link
     else:
         evidence = pattern_sources_for(db, company, found["topic"], found["section"])
     references = [p.summary for p in evidence]  # never contains source question text, but check anyway
@@ -488,8 +548,8 @@ def generate_for_topic(
         return dict(
             source_type="ai_generated",  # templates are machine-generated too (migration 0005)
             source_name="PrepForge code template" if method == "template" else "PrepForge AI generator (NVIDIA)",
-            license_note=LICENSE_NOTE,
-            tags=["generated", f"company:{company.slug}"],
+            license_note=TRACK_LICENSE_NOTE if track else LICENSE_NOTE,
+            tags=["generated", f"company:{company.slug}"] + ([f"track:{track}"] if track else []),
         )
 
     def save(c: Candidate, category: str, generator: str, checks: dict, answer_check: str,
@@ -640,7 +700,9 @@ def generate_for_topic(
         ) + accepted_texts
         progress(f"generating {need} question(s) with {settings.nvidia_chat_model}...")
         try:
-            if authentic:
+            if track:
+                candidates = ai_generate_track(track, found["topic"], difficulty, need, avoid)
+            elif authentic:
                 candidates = ai_generate_authentic(company, found["section"], found["topic"], difficulty, need, avoid,
                                                    evidence)
             else:

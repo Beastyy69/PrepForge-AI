@@ -379,8 +379,11 @@ def _next_batch_locked(db: Database, *, force: bool, generate_ai: bool, progress
 
     # AI top-up for companies still short of their AI target.
     generated = 0
+    generated_tracks = 0
     if generate_ai:
         generated = _generate_ai(db, bid, targets, have, progress)
+        # Role tracks (e.g. UI/UX design) are not in company topic maps: keep their share of the pool separately.
+        generated_tracks = _generate_tracks(db, bid, current["id"] if current else None, size, progress)
 
     # Authentic top-up: company ke documented pattern topics se naye (auto-generated, attributed) questions,
     # taaki authentic kam padne se batch chhota na bane.
@@ -402,14 +405,17 @@ def _next_batch_locked(db: Database, *, force: bool, generate_ai: bool, progress
     max_ai = math.floor(counts["auth"] * ratio / (1 - ratio) + 0.5) if counts["auth"] else 0
     if counts["ai"] > max_ai:
         extra = db.fetch_all(
-            "SELECT id FROM questions WHERE batch_id = %(b)s AND source_type = 'ai_generated' ORDER BY id DESC "
-            "LIMIT %(n)s", {"b": bid, "n": counts["ai"] - max_ai})
+            "SELECT id FROM questions WHERE batch_id = %(b)s AND source_type = 'ai_generated' "
+            # role-track questions (UI/UX) are trimmed last: nothing else refills that category
+            "ORDER BY (category = ANY(%(tracks)s)), id DESC LIMIT %(n)s",
+            {"b": bid, "n": counts["ai"] - max_ai, "tracks": list(_track_keys())})
         trimmed = len(extra)
         db.execute("UPDATE questions SET batch_id = NULL, is_active = false WHERE id = ANY(%(ids)s)",
                    {"ids": [e["id"] for e in extra]})
     final = db.fetch_value("SELECT count(*) FROM questions WHERE batch_id = %(b)s", {"b": bid}) or 0
     details = {"target": size, "final_size": final, "reused_unserved_or_reserve": len(chosen),
                "ai_generated_new": generated, "authentic_generated_new": generated_authentic,
+               "track_generated_new": generated_tracks,
                "near_duplicates_skipped": rejected_dupes,
                "ai_trimmed_for_ratio": trimmed, "authentic_available": counts["auth"]}
     if final < size * MIN_BATCH_FRACTION:
@@ -508,6 +514,65 @@ def _generate_ai(db: Database, batch_id: int, targets: dict, have: Counter, prog
             progress(f"[{company.slug}] {topic}: +{len(r.saved_ids)}")
     audit(db, "generate_ai", "ok", f"Generated {made} new AI questions", batch_id)
     db.commit()
+    return made
+
+
+def _track_keys() -> tuple[str, ...]:
+    from app.services.questions.question_generation import ROLE_TRACKS
+
+    return tuple(ROLE_TRACKS)
+
+
+def _generate_tracks(db: Database, batch_id: int, current_id: int | None, size: int, progress) -> int:
+    """Role tracks (e.g. UI/UX design): keep each track's share of the objective pool from the current batch.
+
+    Company targets only top up company test-pattern topics, so without this a track would shrink every time used
+    questions retire. Only AI questions are generated here (authentic track questions are added by hand)."""
+    from app.repositories.companies import get_company_by_slug
+    from app.services.questions.question_generation import ROLE_TRACKS, generate_for_topic
+
+    if current_id is None or settings.llm_provider != "nvidia" or not settings.nvidia_api_key:
+        return 0
+    made = 0
+    for key, track in ROLE_TRACKS.items():
+        row = db.fetch_one(
+            """
+            SELECT count(*) FILTER (WHERE category = %(k)s) AS track, count(*) AS total
+            FROM questions WHERE batch_id = %(b)s AND question_type IN ('mcq', 'numeric')
+            """,
+            {"k": key, "b": current_id},
+        )
+        if not row["total"] or not row["track"]:
+            continue
+        target = ai_target(round(size * row["track"] / row["total"]))
+        have = db.fetch_value(
+            "SELECT count(*) FROM questions WHERE batch_id = %(b)s AND category = %(k)s "
+            "AND source_type = 'ai_generated' AND question_type IN ('mcq', 'numeric')",
+            {"b": batch_id, "k": key},
+        ) or 0
+        short = target - have
+        companies = [c for c in (get_company_by_slug(db, s) for s in track["companies"]) if c is not None]
+        if short <= 0 or not companies:
+            continue
+        per_topic = max(1, math.ceil(short / len(track["topics"])))
+        for i, topic in enumerate(track["topics"]):
+            if short <= 0:
+                break
+            company = companies[i % len(companies)]  # spread the track over its companies
+            try:
+                r = generate_for_topic(db, company, topic, "medium", min(per_topic, short),
+                                       batch_id=batch_id, is_active=False)
+                db.commit()
+            except Exception as exc:  # noqa: BLE001 - one topic failing must not stop the batch
+                db.rollback()
+                audit(db, "generate_track", "error", f"{key}/{topic}: {str(exc)[:300]}", batch_id)
+                db.commit()
+                continue
+            made += len(r.saved_ids)
+            short -= len(r.saved_ids)
+            progress(f"[{key}] {topic}: +{len(r.saved_ids)}")
+        audit(db, "generate_track", "ok", f"{key}: generated {made} new AI questions (target {target})", batch_id)
+        db.commit()
     return made
 
 

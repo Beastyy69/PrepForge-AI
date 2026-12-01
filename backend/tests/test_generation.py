@@ -387,3 +387,78 @@ def test_admin_can_edit_topic_map(client, admin):
         {"name": "Numerical Ability", "category": "quantitative_aptitude", "topics": ["Percentages", "Clocks"]}]}
     r = client.put("/companies/tcs/topic-map", json=new_map, headers=admin)
     assert r.status_code == 200 and r.json()["topic_map"]["sections"][0]["topics"] == ["Percentages", "Clocks"]
+
+
+# ---------- role track: UI/UX design ----------
+
+UX_Q = {
+    "question": "A team checks normal-size body text against WCAG 2.1 level AA. What minimum contrast ratio applies "
+                "to the text and its background in this new dashboard design?",
+    "options": ["4.5:1", "3:1", "7:1", "2:1"],
+    "correct_index": 0,
+    "explanation": "WCAG 2.1 success criterion 1.4.3 (AA) requires 4.5:1 for normal text.",
+    "numeric_answer": None,
+}
+
+
+def test_ui_ux_track_topics_only_for_track_companies(db):
+    google, tcs = _company(db, "google"), _company(db, "tcs")
+    found = qg.find_topic(google, "Accessibility")
+    assert found == {"section": "UI/UX design", "category": "ui_ux_design", "topic": "Accessibility",
+                     "track": "ui_ux_design"}
+    assert qg.find_topic(tcs, "Accessibility") is None
+    assert "ui_ux_design" not in {s["category"] for s in (google.topic_map or {}).get("sections", [])}  # map untouched
+
+
+def test_ui_ux_track_generates_labelled_ai_questions(db, monkeypatch):
+    _fake_nvidia(monkeypatch, [UX_Q])
+    prompts = []
+    real_chat = nvidia.chat
+    monkeypatch.setattr(nvidia, "chat", lambda messages, **kw: (prompts.append(messages[-1]["content"]),
+                                                                  real_chat(messages, **kw))[1])
+    result = qg.generate_for_topic(db, _company(db, "microsoft"), "Accessibility", "medium", 1)
+    assert result.method == "ai" and len(result.saved_ids) == 1, result.rejected
+    q = get_question(db, result.saved_ids[0])
+    assert q.category == "ui_ux_design" and q.source_type == "ai_generated"
+    assert q.similar_to == "UI/UX design interview · Accessibility"
+    assert "track:ui_ux_design" in q.tags and q.license_note == qg.TRACK_LICENSE_NOTE
+    assert q.pattern_sources == []  # not attributed to Microsoft's test pattern
+    assert "UI/UX design interview" in prompts[0] and "WCAG" in prompts[0]
+
+
+def test_ui_ux_track_never_auto_generates_authentic(db):
+    with pytest.raises(ValueError, match="role-track"):
+        qg.generate_for_topic(db, _company(db, "google"), "Accessibility", "medium", 1, source_type="authentic")
+
+
+def test_admin_topics_list_the_ui_ux_track(client, admin):
+    data = client.get("/admin/generation/topics", params={"company": "amazon"}, headers=admin).json()
+    ux = [s for s in data["sections"] if s.get("track") == "ui_ux_design"]
+    assert ux and ux[0]["name"] == "UI/UX design" and len(ux[0]["topics"]) == 8
+    tcs = client.get("/admin/generation/topics", params={"company": "tcs"}, headers=admin).json()
+    assert not any(s.get("track") for s in tcs["sections"])
+
+
+def test_batch_top_up_keeps_the_ui_ux_share(db, monkeypatch):
+    from app.services.questions import batches
+
+    monkeypatch.setattr(settings, "llm_provider", "nvidia")
+    monkeypatch.setattr(settings, "nvidia_api_key", "test-key-not-real")
+    calls = []
+
+    def fake_generate(db_, company, topic, difficulty, count, **kw):
+        calls.append((company.slug, topic, count, kw.get("batch_id")))
+        return qg.GenerationResult(method="ai", saved_ids=list(range(count)))
+
+    monkeypatch.setattr(qg, "generate_for_topic", fake_generate)
+    current = batches.active_batch(db)
+    new = batches.create_batch(db, status="building")
+    row = db.fetch_one("SELECT count(*) FILTER (WHERE category = 'ui_ux_design') AS ux, count(*) AS total "
+                       "FROM questions WHERE batch_id = %(b)s AND question_type IN ('mcq', 'numeric')",
+                       {"b": current["id"]})
+    assert row["ux"] > 0
+    target = batches.ai_target(round(675 * row["ux"] / row["total"]))
+    made = batches._generate_tracks(db, new["id"], current["id"], 675, progress=lambda m: None)
+    assert made == target and calls
+    assert {c[0] for c in calls} <= {"google", "microsoft", "amazon"} and all(c[3] == new["id"] for c in calls)
+    assert {c[1] for c in calls} <= set(qg.ROLE_TRACKS["ui_ux_design"]["topics"])

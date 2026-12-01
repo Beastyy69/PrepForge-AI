@@ -19,7 +19,7 @@ from app.providers import judge0
 from app.db.records import Record
 from app.repositories.companies import get_company_by_slug
 from app.services.questions import generation_jobs
-from app.services.questions.question_generation import find_topic, method_for
+from app.services.questions.question_generation import find_topic, method_for, sections_for
 
 router = APIRouter(prefix="/admin/generation", tags=["admin: generation"])
 
@@ -44,7 +44,7 @@ def topics(company: str, db: DB, _: AdminUser):
     c = _company(db, company)
     ai_ready = settings.llm_provider == "nvidia" and bool(settings.nvidia_api_key)
     sections = []
-    for s in (c.topic_map or {}).get("sections", []):
+    for s in sections_for(c):  # company test pattern + role tracks (e.g. UI/UX design)
         rows = []
         for t in s["topics"]:
             count = db.fetch_value(
@@ -54,7 +54,7 @@ def topics(company: str, db: DB, _: AdminUser):
             m = method_for(t)
             available = m == "template" or (ai_ready and (m == "ai" or judge0.available()))
             rows.append({"topic": t, "method": m, "available": available, "questions": count})
-        sections.append({"name": s["name"], "category": s["category"], "topics": rows})
+        sections.append({"name": s["name"], "category": s["category"], "topics": rows, "track": s.get("track")})
     return {"company": c.slug, "test_name": (c.topic_map or {}).get("test_name"), "ai_ready": ai_ready,
             "sandbox_ready": judge0.available(), "pool_target": 50, "sections": sections}
 

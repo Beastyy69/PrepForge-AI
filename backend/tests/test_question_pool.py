@@ -232,6 +232,7 @@ def test_next_batch_generates_missing_authentic(db, client, candidate, monkeypat
     _serve(db, [r["id"] for r in db.fetch_all("SELECT id FROM questions WHERE batch_id = %(b)s", {"b": old["id"]})])
     _add_ai(db, "tcs", 30, active=False, tag="fresh")
     monkeypatch.setattr(batches, "_generate_ai", lambda *a, **k: 0)  # only the authentic path is under test
+    monkeypatch.setattr(batches, "_generate_tracks", lambda *a, **k: 0)  # UI/UX track top-up: own test
     calls = []
 
     def fake_generate(db, company, topic, difficulty, count, progress=None, batch_id=None, is_active=True,
@@ -268,6 +269,7 @@ def test_next_batch_skips_authentic_generation_when_disabled(db, client, candida
     monkeypatch.setattr(settings, "llm_provider", "nvidia")
     monkeypatch.setattr(settings, "nvidia_api_key", "test-key-not-real")
     monkeypatch.setattr(batches, "_generate_ai", lambda *a, **k: 0)
+    monkeypatch.setattr(batches, "_generate_tracks", lambda *a, **k: 0)  # UI/UX track top-up: own test
     monkeypatch.setattr(qg, "generate_for_topic", lambda *a, **k: pytest.fail("must not generate"))
     old = batches.active_batch(db)
     _serve(db, [r["id"] for r in db.fetch_all("SELECT id FROM questions WHERE batch_id = %(b)s", {"b": old["id"]})])

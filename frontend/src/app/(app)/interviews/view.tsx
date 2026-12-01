@@ -84,7 +84,7 @@ export default function InterviewsPage() {
           role_title: form.role_title || null,
         },
       });
-      router.push(`/interviews/${s.id}`);
+      router.push(`/interviews/room?id=${s.id}`);
     } catch (err) {
       setError(errorMessage(err));
       setBusy(false);
@@ -216,7 +216,7 @@ export default function InterviewsPage() {
               </div>
               <div className="flex items-center gap-2">
                 {s.overall_practice_score != null && <Badge tone="primary">Practice score {s.overall_practice_score}/5</Badge>}
-                <Link className="text-sm text-primary underline" href={s.status === "active" ? `/interviews/${s.id}` : `/interviews/${s.id}/report`}>
+                <Link className="text-sm text-primary underline" href={s.status === "active" ? `/interviews/room?id=${s.id}` : `/interviews/report?id=${s.id}`}>
                   {s.status === "active" ? "Continue" : "View report"}
                 </Link>
               </div>

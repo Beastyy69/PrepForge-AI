@@ -20,6 +20,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { BackendStatus } from "@/components/layout/backend-status";
+import { Logo } from "@/components/layout/logo";
 import { NotificationsBell } from "@/components/layout/notifications";
 import { Alert, Button, Spinner } from "@/components/ui";
 import { useAuth } from "@/lib/auth";
@@ -88,7 +89,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen lg:flex">
       <header className="flex items-center justify-between border-b border-border bg-surface px-4 py-3 lg:hidden">
-        <span className="font-semibold">PrepForge AI</span>
+        <Link href="/dashboard" aria-label="PrepForge AI dashboard"><Logo markClassName="h-7 w-7" /></Link>
         <Button variant="ghost" size="sm" aria-expanded={open} aria-controls="mobile-nav" onClick={() => setOpen(!open)}>
           {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
           <span className="sr-only">Menu</span>
@@ -100,7 +101,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </nav>
       )}
       <aside className="hidden w-60 shrink-0 flex-col border-r border-border bg-surface p-4 lg:flex">
-        <Link href="/dashboard" className="mb-6 px-3 text-lg font-semibold">PrepForge AI</Link>
+        <Link href="/dashboard" className="mb-6 px-2 text-lg"><Logo /></Link>
         <nav aria-label="Main" className="flex-1">{links}</nav>
         <div className="border-t border-border pt-4">
           <p className="truncate px-3 text-sm font-medium">{user?.full_name}</p>

@@ -44,9 +44,7 @@ services:
 
   web:
     profiles: ["app"]
-    build: ./frontend
-    environment:
-      API_URL: http://api:8000
+    build: ./frontend  # static build served by nginx, /api -> api:8000 (frontend/nginx.conf)
     ports:
       - "3000:3000"
     depends_on:

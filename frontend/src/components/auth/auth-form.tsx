@@ -9,6 +9,7 @@ import { useState } from "react";
 import { Alert, Button, Card, Field, Input } from "@/components/ui";
 import { errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { Logo } from "@/components/layout/logo";
 
 export function AuthForm({ mode }: { mode: "login" | "register" }) {
   const { login, register } = useAuth();
@@ -90,7 +91,7 @@ function AuthShell({ children }: { children: React.ReactNode }) {
         transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
       >
       <Card className="w-full p-6 shadow-lg">
-        <Link href="/" className="text-sm font-semibold">PrepForge AI</Link>
+        <Link href="/" className="text-sm"><Logo markClassName="h-6 w-6" /></Link>
         {children}
         <BackendStatus className="mt-6 border-t border-border pt-4" />
       </Card>

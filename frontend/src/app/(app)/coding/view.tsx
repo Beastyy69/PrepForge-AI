@@ -214,7 +214,7 @@ export default function CodingPage() {
                     )}
                   </td>
                   <td className="px-2 py-2.5">
-                    <Link href={`/coding/${p.slug}`} className="font-medium hover:text-primary">{p.title}</Link>
+                    <Link href={`/coding/problem?slug=${encodeURIComponent(p.slug)}`} className="font-medium hover:text-primary">{p.title}</Link>
                   </td>
                   <td className="hidden px-2 py-2.5 sm:table-cell">
                     {p.company ? <Badge tone="primary">{p.company.name}</Badge> : <span className="text-muted">General</span>}

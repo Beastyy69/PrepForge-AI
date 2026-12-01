@@ -7,15 +7,12 @@ FROM node:24-slim AS build
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
-# API_URL is read by next.config.ts rewrites at build and start time
-ARG API_URL=http://api:8000
-ENV API_URL=$API_URL
+# Static export: plain HTML/CSS/JS in /app/out (no Node server at run time)
 RUN npm run build
 
-FROM node:24-slim
-WORKDIR /app
-ENV NODE_ENV=production
-COPY --from=build /app ./
-USER node
+# nginx serves the static files and forwards /api/* to the FastAPI container (same origin, so the
+# httpOnly auth cookie works) - the same job Render's rewrite rule does in production.
+FROM nginx:1.27-alpine
+COPY nginx.conf /etc/nginx/conf.d/default.conf
+COPY --from=build /app/out /usr/share/nginx/html
 EXPOSE 3000
-CMD ["npm", "start"]

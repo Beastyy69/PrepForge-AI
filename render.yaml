@@ -1,5 +1,5 @@
 # Render Blueprint for PrepForge AI: Dashboard -> New -> Blueprint -> pick this repo.
-# Creates: PostgreSQL + API (Python web service) + web (Node web service). No Docker needed.
+# Creates: PostgreSQL + API (Python web service) + web (Static Site). No Docker needed.
 # Values marked "sync: false" are asked for in the dashboard on first deploy
 # (secrets never live in this file). Walkthrough: docs/deployment.md -> "Deploying on Render".
 
@@ -72,21 +72,22 @@ services:
       - key: CODE_RUNNER
         value: wandbox
 
-  # ---------- Next.js frontend ----------
-  # A Web Service, not a Static Site: the app proxies /api/* to the backend
-  # (next.config.ts rewrites), which needs a running Node server.
+  # ---------- Next.js frontend (Static Site) ----------
+  # `next build` exports plain HTML/CSS/JS to frontend/out (output: "export" in next.config.ts).
+  # No Node server: Render serves the files from its CDN. The rewrite below forwards /api/* to the API
+  # while the browser stays on this site, so the httpOnly login cookie keeps working without CORS.
   - type: web
     name: prepforge-web
-    runtime: node
-    plan: free
-    region: singapore
+    runtime: static
     rootDir: frontend
     buildCommand: npm ci && npm run build
-    startCommand: npm start
+    staticPublishPath: ./out
     envVars:
       - key: NODE_VERSION
         value: "24.19.0"
-      # Public API URL, e.g. https://prepforge-api.onrender.com
-      # Read at BUILD time by next.config.ts: after changing it, use "Clear build cache & deploy".
-      - key: API_URL
-        sync: false
+    routes:
+      # Your API's public URL. If Render gave the API a different address, change it here
+      # (or in the dashboard: prepforge-web -> Redirects/Rewrites).
+      - type: rewrite
+        source: /api/*
+        destination: https://prepforge-api.onrender.com/*

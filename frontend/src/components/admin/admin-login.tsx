@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { Alert, Button, Card, Field, Input } from "@/components/ui";
 import { errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { Logo } from "@/components/layout/logo";
 
 /** Admin sign-in: same session as the app, but only administrator accounts get through. */
 export function AdminLogin() {
@@ -45,9 +46,9 @@ export function AdminLogin() {
   return (
     <main id="main" className="flex min-h-screen items-center justify-center bg-surface-muted px-4 py-10">
       <Card className="w-full max-w-sm p-6 shadow-lg">
-        <div className="flex items-center gap-2 text-sm font-semibold">
-          <ShieldCheck className="h-5 w-5 text-primary" aria-hidden />
-          PrepForge AI · Admin
+        <div className="flex items-center gap-2 text-sm">
+          <Logo markClassName="h-6 w-6" suffix="Admin" />
+          <ShieldCheck className="ml-auto h-5 w-5 text-primary" aria-hidden />
         </div>
         <h1 className="mt-4 text-xl font-semibold">Administrator log in</h1>
         <p className="mt-1 text-sm text-muted">For accounts with the admin role. Admins are created with the CLI or promoted by another admin.</p>

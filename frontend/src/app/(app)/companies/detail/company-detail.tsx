@@ -54,7 +54,7 @@ export function CompanyDetail({ slug }: { slug: string }) {
     setBusy(templateId);
     try {
       const attempt = await api<{ id: number }>("/assessments/attempts", { method: "POST", body: { template_id: templateId } });
-      router.push(`/assessments/${attempt.id}`);
+      router.push(`/assessments/attempt?id=${attempt.id}`);
     } catch (e) {
       setActionError(errorMessage(e));
       setBusy(null);
@@ -69,7 +69,7 @@ export function CompanyDetail({ slug }: { slug: string }) {
         method: "POST",
         body: { interview_type: "company", company_id: c.id, max_questions: 5 },
       });
-      router.push(`/interviews/${s.id}`);
+      router.push(`/interviews/room?id=${s.id}`);
     } catch (e) {
       setActionError(errorMessage(e));
       setBusy(null);

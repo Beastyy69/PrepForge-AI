@@ -45,7 +45,7 @@ export function AttemptRunner({ id }: { id: number }) {
   const apply = useCallback(
     (next: State) => {
       if (next.status !== "in_progress") {
-        router.replace(`/assessments/${id}/result`);
+        router.replace(`/assessments/result?id=${id}`);
         return;
       }
       setState((prev) => {
@@ -230,7 +230,7 @@ export function AttemptRunner({ id }: { id: number }) {
                     setConfirming(null);
                     if (path === "submit") {
                       await api(`/assessments/attempts/${id}/submit`, { method: "POST" }).catch((e) => setError(errorMessage(e)));
-                      router.replace(`/assessments/${id}/result`);
+                      router.replace(`/assessments/result?id=${id}`);
                     } else {
                       await call(`/assessments/attempts/${id}/next-section`, "POST");
                       setCurrent(null);

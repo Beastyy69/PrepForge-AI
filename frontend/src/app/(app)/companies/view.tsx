@@ -20,7 +20,7 @@ export default function CompaniesPage() {
       <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {data?.map((c) => (
           <li key={c.slug}>
-            <Link href={`/companies/${c.slug}`} className="block h-full">
+            <Link href={`/companies/detail?slug=${encodeURIComponent(c.slug)}`} className="block h-full">
               <Card className="h-full hover:border-primary">
                 <div className="flex items-center justify-between">
                   <h2 className="font-semibold">{c.name}</h2>

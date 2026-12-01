@@ -175,7 +175,7 @@ export function InterviewRoom({ id }: { id: number }) {
   async function finishAndGoToReport() {
     await saveCamera();
     camera.current?.stop();
-    router.push(`/interviews/${id}/report`);
+    router.push(`/interviews/report?id=${id}`);
   }
 
   // Hands-free: after the transcript arrives, send it automatically unless the candidate chooses to edit.
@@ -710,7 +710,7 @@ function CallButton({
 
 function CompletedRedirect({ id }: { id: number }) {
   const router = useRouter();
-  useEffect(() => router.replace(`/interviews/${id}/report`), [id, router]);
+  useEffect(() => router.replace(`/interviews/report?id=${id}`), [id, router]);
   return <LoadState loading error={null} />;
 }
 

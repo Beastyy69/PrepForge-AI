@@ -37,7 +37,7 @@ export default function AssessmentsPage() {
     setError(null);
     try {
       const attempt = await api<{ id: number }>("/assessments/attempts", { method: "POST", body });
-      router.push(`/assessments/${attempt.id}`);
+      router.push(`/assessments/attempt?id=${attempt.id}`);
     } catch (e) {
       setError(errorMessage(e));
       setBusy(null);
@@ -144,7 +144,7 @@ export default function AssessmentsPage() {
                   </td>
                   <td className="p-3">{a.score != null ? `${a.score} / ${a.max_score} (${a.percentage}%)` : "-"}</td>
                   <td className="p-3 text-right">
-                    <Link className="text-primary underline" href={a.status === "in_progress" ? `/assessments/${a.id}` : `/assessments/${a.id}/result`}>
+                    <Link className="text-primary underline" href={a.status === "in_progress" ? `/assessments/attempt?id=${a.id}` : `/assessments/result?id=${a.id}`}>
                       {a.status === "in_progress" ? "Resume" : "Review"}
                     </Link>
                   </td>

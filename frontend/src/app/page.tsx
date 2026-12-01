@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Features, Hero } from "@/components/layout/landing";
+import { Logo } from "@/components/layout/logo";
 import { LinkButton } from "@/components/ui";
 
 export default function Landing() {
@@ -7,7 +8,7 @@ export default function Landing() {
     <div className="min-h-screen">
       <header className="sticky top-0 z-30 border-b border-border/60 bg-background/70 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-4">
-          <span className="text-lg font-semibold">PrepForge AI</span>
+          <Link href="/" className="text-lg"><Logo markClassName="h-8 w-8" /></Link>
           <nav className="flex gap-2" aria-label="Account">
             <LinkButton href="/login" variant="ghost">Log in</LinkButton>
             <LinkButton href="/register">Get started</LinkButton>
@@ -26,7 +27,7 @@ export default function Landing() {
         </section>
       </main>
       <footer className="border-t border-border py-6 text-center text-xs text-muted">
-        PrepForge AI · <Link href="/login" className="underline">Log in</Link>
+        <Logo className="align-middle" markClassName="h-4 w-4" /> · <Link href="/login" className="underline">Log in</Link>
       </footer>
     </div>
   );

@@ -89,8 +89,11 @@ psql -h localhost -U postgres -c "CREATE DATABASE prepforge_ai_dev" -c "CREATE D
 python -m venv .venv
 ```
 
+Run the install from inside `backend`, because `requirements.txt` installs `../ai-service` relative to the current
+folder:
+
 ```powershell
-.\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt
+cd backend; ..\.venv\Scripts\python.exe -m pip install -r requirements.txt; cd ..
 ```
 
 3. Copy the example config, then open `backend\.env` in an editor and fill in `DATABASE_PASSWORD` and
@@ -218,7 +221,10 @@ After the first deploy:
 1. If your API's address is not `https://prepforge-api.onrender.com`, update the `/api/*` rewrite in `render.yaml`
    (or in **prepforge-web → Redirects/Rewrites**).
 2. Set `CORS_ORIGINS` on the API to your site's address, for example `["https://prepforge-web.onrender.com"]`.
-3. Run the seed once from the API's **Shell** tab: `python -m app.seed.seed`.
+3. Run the seed once. On the free plan there is no Shell tab, so run it from your computer against the Render
+   database: copy the **External** connection details from `prepforge-db`, set them as `DATABASE_HOST`,
+   `DATABASE_PORT`, `DATABASE_USER`, `DATABASE_PASSWORD` and `DATABASE_NAME` in the PowerShell window, then run
+   `python -m app.seed.seed` from `backend`. Environment variables override `backend/.env`.
 4. Check `https://<your-api>.onrender.com/health/ready`, then log in on the site and refresh the page to confirm
    you stay logged in.
 

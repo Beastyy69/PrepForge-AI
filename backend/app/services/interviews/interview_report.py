@@ -20,6 +20,7 @@ CATEGORY_LINKS = {
     "behavioural": "behavioural",
     "hr": "hr",
     "managerial": "managerial",
+    "ui_ux": "ui_ux_design",
 }
 
 # Har weak point ke liye ek simple tip.

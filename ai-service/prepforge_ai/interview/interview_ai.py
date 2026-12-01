@@ -62,6 +62,7 @@ TYPE_CATEGORIES = {
     "project": ["technical"],
     "company": ["hr", "technical", "behavioural"],
     "combined": ["technical", "hr", "behavioural", "managerial"],
+    "ui_ux": ["ui_ux_design"],  # UI/UX designer: usability, research, accessibility, design process
 }
 
 # Follow-up jo explanation ke baad samajh check karta hai (sources me "purpose" isi naam se save hota hai).
@@ -205,6 +206,13 @@ class MockInterviewer:
                 options.append(
                     f"You mentioned {term}. What trade-offs or difficulties did you run into with it, and how did you handle them?"
                 )
+        if ctx.interview_type == "ui_ux":
+            options += [
+                "How did you validate that design decision with real users, and what did you change afterwards?",
+                "How would you make that design accessible, for example for screen-reader or keyboard-only users?",
+                "What trade-off did you make between user needs and business or technical constraints?",
+                "Which metric would tell you that this design is working after launch?",
+            ]
         if ctx.interview_type in ("behavioural", "managerial", "hr", "combined", "company"):
             options += [
                 "What was the final outcome, and what would you do differently if it happened again?",
@@ -255,6 +263,10 @@ class MockInterviewer:
                 )
         role = ctx.role_title or "this role"
         generic = [
+            "Walk me through a product you think has great UX and one thing you would still improve.",
+            "How do you decide what to test with users first when time is short?",
+        ] if ctx.interview_type == "ui_ux" else []
+        generic += [
             f"What interests you most about {role}, and how have you prepared for it?",
             "Describe a technical concept you learned recently and explain it as if to a classmate.",
             "Tell me about a challenge in a team project and how you contributed to solving it.",

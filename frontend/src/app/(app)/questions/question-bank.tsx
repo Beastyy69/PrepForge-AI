@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { PracticeNotice } from "@/components/questions/practice-notice";
 import { type PatternBasis, Provenance } from "@/components/questions/provenance";
 import { ReportWrongAnswer } from "@/components/questions/report-answer";
-import { Alert, Badge, Button, Card, EmptyState, Field, Input, LoadState, PageHeader, Select, Skeleton } from "@/components/ui";
+import { Alert, Badge, Button, Card, EmptyState, Field, Input, LinkButton, LoadState, PageHeader, Select, Skeleton, Textarea } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api";
 import { useApi } from "@/lib/use-api";
 import { CATEGORY_LABELS, cn, label } from "@/lib/utils";
@@ -241,6 +241,7 @@ function QuestionCard({ q, shuffle, index }: { q: Question; shuffle: number; ind
   const [hint, setHint] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<"check" | "hint" | "show" | null>(null);
+  const [written, setWritten] = useState(""); // open (interview) questions: the candidate's own answer
   const objective = q.question_type === "mcq" || q.question_type === "numeric";
   const numericValid = numeric.trim() !== "" && Number.isFinite(Number(numeric));
 
@@ -332,6 +333,16 @@ function QuestionCard({ q, shuffle, index }: { q: Question; shuffle: number; ind
               onKeyDown={(e) => { if (e.key === "Enter" && numericValid && !result) check(); }} />
           </div>
         )}
+        {!objective && !reveal && (
+          <div className="mt-4">
+            <label htmlFor={`ans-${q.id}`} className="mb-1.5 block text-sm font-medium">Your answer</label>
+            <Textarea id={`ans-${q.id}`} rows={4} maxLength={4000} value={written} onChange={(e) => setWritten(e.target.value)}
+              placeholder="Answer as you would in the interview, then compare it with the key points." className="min-h-24" />
+            <p className="mt-1 text-xs text-muted">
+              {written.trim() ? `${written.trim().split(/\s+/).length} words` : "Tip: a strong answer is usually 80-200 words with one real example."}
+            </p>
+          </div>
+        )}
         <div className="mt-4 flex flex-wrap items-center gap-2">
           {objective && (
             <Button size="sm" onClick={check} loading={busy === "check"}
@@ -346,7 +357,11 @@ function QuestionCard({ q, shuffle, index }: { q: Question; shuffle: number; ind
               </Button>
             )
           ) : (
-            !reveal && <Button size="sm" variant="secondary" onClick={show} loading={busy === "show"}>Show key points</Button>
+            !reveal && (
+              <Button size="sm" variant={written.trim() ? "primary" : "secondary"} onClick={show} loading={busy === "show"}>
+                {written.trim() ? "Compare with key points" : "Show key points"}
+              </Button>
+            )
           )}
           {result && (
             <Badge tone={result.is_correct ? "success" : "danger"} className="fade-in">
@@ -361,10 +376,33 @@ function QuestionCard({ q, shuffle, index }: { q: Question; shuffle: number; ind
             <p><span className="font-medium">Hint: </span>{hint}</p>
           </div>
         )}
-        {reveal && (
+        {reveal && !objective && written.trim() !== "" && (
+          <div className="fade-in mt-3 grid gap-3 md:grid-cols-2">
+            <div className="min-w-0 rounded-lg border border-border p-3 text-sm leading-relaxed">
+              <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">Your answer</p>
+              <p className="whitespace-pre-wrap break-words">{written}</p>
+            </div>
+            <div className="min-w-0 rounded-lg bg-surface-muted p-3 text-sm leading-relaxed">
+              <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">Key points to cover</p>
+              <p className="break-words">{reveal.explanation ?? "No key points available."}</p>
+            </div>
+          </div>
+        )}
+        {reveal && (objective || written.trim() === "") && (
           <div className="fade-in mt-3 rounded-lg bg-surface-muted p-3 text-sm leading-relaxed">
             {reveal.numeric_answer != null && <p className="mb-1 font-medium">Answer: {reveal.numeric_answer}</p>}
-            <p>{reveal.explanation ?? "No explanation available."}</p>
+            <p className="break-words">{reveal.explanation ?? "No explanation available."}</p>
+          </div>
+        )}
+        {reveal && !objective && (
+          <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted">
+            <span>Want feedback on your answer?</span>
+            <LinkButton href="/interviews" size="sm" variant="secondary" className="h-7 text-xs">Practise it in a mock interview</LinkButton>
+            {written.trim() !== "" && (
+              <button type="button" className="underline-offset-2 hover:text-foreground hover:underline" onClick={() => setReveal(null)}>
+                Edit my answer
+              </button>
+            )}
           </div>
         )}
         <div className="mt-3">

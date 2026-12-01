@@ -421,6 +421,33 @@ QUESTIONS = [
     subj("How do you hand off designs to developers and keep the build close to the design?", "Design systems", UX,
          "medium", "Key points: shared components and tokens, annotated specs and states (empty, error, loading), "
          "early involvement of developers, design QA, a living design system."),
+    subj("Tell me about a design decision you changed because of user research.", "User research", UX, "medium",
+         "Key points: STAR; what you believed before; the research method (interviews, usability test, analytics); "
+         "what you found; what you changed; the measurable result."),
+    subj("How would you run a usability test for a new mobile onboarding flow?", "User research", UX, "medium",
+         "Key points: goal and tasks; recruit about 5 representative users; prototype; think-aloud; observe "
+         "without leading; note task success and problems; fix and test again in small rounds."),
+    subj("How do you prioritise which usability problems to fix first?", "Design process", UX, "medium",
+         "Key points: severity (frequency, impact, persistence); business goals; effort; quick wins vs big fixes; "
+         "agree with product and engineering; re-test after fixing."),
+    subj("Explain the difference between UX design and UI design.", "Design process", UX, "easy",
+         "Key points: UX covers the whole experience (research, flows, information architecture, usability); UI "
+         "covers the visual and interactive layer (layout, type, colour, components); both overlap and need each "
+         "other; give an example."),
+    subj("How do you design for both mobile and desktop?", "Interaction design", UX, "medium",
+         "Key points: mobile-first content priority; responsive layouts and breakpoints; touch targets vs mouse; "
+         "navigation patterns per device; test on real devices."),
+    subj("A developer says your design is too hard to build in the time available. What do you do?",
+         "Stakeholder management", UX, "medium",
+         "Key points: understand the constraint; separate must-haves from nice-to-haves; propose a simpler "
+         "version that keeps the user goal; agree a follow-up plan; keep the relationship collaborative."),
+    subj("How do you create and use personas without them becoming stereotypes?", "User research", UX, "hard",
+         "Key points: base them on real research data; focus on goals, needs and behaviours rather than "
+         "demographics; keep them few; revisit with new data; use them to make decisions, not as decoration."),
+    subj("Pick an app you use every day. What is one UX problem in it and how would you fix it?",
+         "Portfolio and case study", UX, "easy",
+         "Key points: describe the user and the task; the specific problem and why it hurts; evidence or "
+         "heuristic it breaks; a concrete fix; how you would test that the fix works."),
 ]
 
 # Practice test templates (sections + time + marking).

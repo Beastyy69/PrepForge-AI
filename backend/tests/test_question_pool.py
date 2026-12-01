@@ -423,3 +423,18 @@ def test_bank_and_practice_answers_count_as_seen_used_and_analytics(client, cand
     # Analytics: practice block counts both answers.
     practice = client.get("/analytics/overview", headers=candidate).json()["practice"]
     assert practice["answered"] >= 2 and {"bank", "practice"} <= {s["context"] for s in practice["by_source"]}
+
+
+def test_ui_ux_authentic_questions_cite_the_answer_source(db):
+    from app.seed.authentic import authentic_ux_rows
+
+    rows = authentic_ux_rows()
+    assert len(rows) >= 15 and len({r["question_text"] for r in rows}) == len(rows)
+    for r in rows:
+        assert r["options"][r["correct_option_index"]] == r["keyed_option"]
+        assert r["source_url"].startswith("https://") and r["source_name"]
+    seeded = fetch_questions(db, f"SELECT {QUESTION_COLUMNS} FROM questions q "
+                                 "WHERE q.source_type = 'authentic' AND q.category = 'ui_ux_design'")
+    assert len(seeded) == len(rows)
+    for q in seeded:
+        assert q.answer_check == "published_source" and q.answer_source["url"] == q.source_url

@@ -21,6 +21,7 @@ const TYPES = [
   ["project", "Project deep-dive"],
   ["company", "Company-specific"],
   ["combined", "Combined"],
+  ["ui_ux", "UI/UX design"],
 ];
 
 const ROLES = [
@@ -37,6 +38,8 @@ const ROLES = [
   "Cybersecurity Analyst",
   "Business Analyst",
   "Product Manager",
+  "UI/UX Designer",
+  "Product Designer",
   "Graduate Engineer Trainee",
   "System Engineer",
   "Associate Consultant",
@@ -98,7 +101,11 @@ export default function InterviewsPage() {
         <form onSubmit={start} className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <Field label="Interview type" htmlFor="type">
-              <Select id="type" value={form.interview_type} onChange={(e) => setForm({ ...form, interview_type: e.target.value })}>
+              <Select id="type" value={form.interview_type} onChange={(e) => {
+                const t = e.target.value;
+                // UI/UX interview: default the role to a designer role (user can still change it).
+                setForm({ ...form, interview_type: t, role_title: t === "ui_ux" && !form.role_title.includes("Design") ? "UI/UX Designer" : form.role_title });
+              }}>
                 {TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
               </Select>
             </Field>
@@ -211,7 +218,7 @@ export default function InterviewsPage() {
           <li key={s.id}>
             <Card className="flex flex-wrap items-center justify-between gap-2 p-4">
               <div>
-                <CardTitle className="capitalize">{s.interview_type} interview</CardTitle>
+                <CardTitle className="capitalize">{TYPES.find(([v]) => v === s.interview_type)?.[1] ?? s.interview_type} interview</CardTitle>
                 <p className="text-xs text-muted">{formatDate(s.created_at)} · {s.mode} · {s.questions} questions</p>
               </div>
               <div className="flex items-center gap-2">

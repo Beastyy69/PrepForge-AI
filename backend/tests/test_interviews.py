@@ -297,3 +297,13 @@ def test_dont_know_detection():
               "I don't know the exact number, but a thread shares memory with other threads in the same process "
               "while a process has its own address space, so switching threads is cheaper."]:
         assert not is_dont_know(t), t
+
+
+def test_ui_ux_interview_asks_ui_ux_questions(client, candidate, db):
+    s = client.post("/interviews", json={"interview_type": "ui_ux", "role_title": "UI/UX Designer",
+                                         "max_questions": 2}, headers=candidate)
+    assert s.status_code == 201, s.text
+    first = s.json()["turns"][0]["question"]
+    ux = {r["question_text"] for r in db.fetch_all(
+        "SELECT question_text FROM questions WHERE category = 'ui_ux_design' AND question_type = 'subjective'")}
+    assert first in ux

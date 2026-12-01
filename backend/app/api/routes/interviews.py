@@ -30,7 +30,9 @@ from app.services.search.retrieval import SearchFilters, get_retriever
 router = APIRouter(prefix="/interviews", tags=["interviews"])
 
 # Interview ke allowed types.
-InterviewType = Literal["technical", "hr", "behavioural", "managerial", "resume", "project", "company", "combined"]
+InterviewType = Literal[
+    "technical", "hr", "behavioural", "managerial", "resume", "project", "company", "combined", "ui_ux",
+]
 AUDIO_TYPES = {"audio/webm", "audio/ogg", "audio/wav", "audio/x-wav", "audio/mpeg", "audio/mp4", "audio/m4a"}
 
 

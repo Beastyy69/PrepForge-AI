@@ -140,3 +140,11 @@ def test_companies(client, candidate):
     assert infosys["pattern_sources"] and all(s["confidence"] != "official" for s in infosys["pattern_sources"])
     assert detail["question_count"] > 0
     assert client.get("/companies/nope", headers=candidate).status_code == 404
+
+
+def test_admin_question_list_includes_answers_but_candidate_list_does_not(client, admin, candidate):
+    admin_items = client.get("/questions", params={"page_size": 5}, headers=admin).json()["items"]
+    mcq = next(q for q in admin_items if q["question_type"] == "mcq")
+    assert mcq["correct_option_index"] is not None and "explanation" in mcq and "answer_check" in mcq
+    cand_items = client.get("/questions", params={"page_size": 5}, headers=candidate).json()["items"]
+    assert cand_items and all("correct_option_index" not in q and "explanation" not in q for q in cand_items)

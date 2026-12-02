@@ -1,23 +1,148 @@
 "use client";
 
 import { useState } from "react";
+import { CircleCheck, CircleX } from "lucide-react";
 import { Alert, Badge, Button, Card, CardTitle, Input, LoadState, Select } from "@/components/ui";
 import { Provenance } from "@/components/questions/provenance";
 import { api, errorMessage } from "@/lib/api";
 import { useApi } from "@/lib/use-api";
-import { SOURCE_LABELS } from "@/lib/utils";
+import { cn, SOURCE_LABELS } from "@/lib/utils";
 
 type Question = {
   id: number; question_text: string; topic: string; difficulty: string; question_type: string; options: string[] | null;
   source_type: string; source_url: string | null; source_name: string | null; verification_status: string;
   is_active: boolean; batch_id: number | null; tags: string[]; similar_to: string | null; check_summary: string | null;
   answer_check_label: string | null; company: { slug: string; name: string } | null;
+  // admin list includes the answer key and how it was checked
+  correct_option_index: number | null; numeric_answer: number | null; numeric_tolerance: number | null;
+  explanation: string | null; answer_check: string | null;
+  generation_meta: { generator?: string; checks?: Record<string, string> } | null;
 };
 type Page = { items: Question[]; total: number; page: number; page_size: number };
 
 const REVIEW_TONE: Record<string, "success" | "warning" | "danger" | "neutral"> = {
   verified: "success", reviewed: "success", unverified: "warning", rejected: "danger",
 };
+
+const CHECK_LABEL: Record<string, string> = {
+  admin_verified: "Approved by an admin",
+  code_computed: "Answer calculated by code (template)",
+  code_executed: "Answer from running the code in the sandbox",
+  published_source: "Answer matches a published source",
+  ai_checked: "Independent AI solves agreed",
+};
+
+/** Problems an admin should look at before approving (computed in the browser, no AI). */
+function warnings(q: Question): string[] {
+  const out: string[] = [];
+  if (q.question_type === "mcq") {
+    const opts = (q.options ?? []).map((o) => o.trim().toLowerCase());
+    if (opts.length < 2) out.push("Fewer than 2 options");
+    if (new Set(opts).size !== opts.length) out.push("Two options are identical");
+    if (q.correct_option_index == null) out.push("No answer key");
+    else if (q.correct_option_index < 0 || q.correct_option_index >= opts.length) out.push("Answer key points to a missing option");
+  }
+  if (q.question_type === "numeric" && q.numeric_answer == null) out.push("No numeric answer");
+  if (!q.explanation?.trim()) out.push("No explanation / model answer");
+  const failed = Object.entries(q.generation_meta?.checks ?? {}).filter(([, v]) => typeof v === "string" && !v.startsWith("pass"));
+  if (failed.length) out.push(`${failed.length} automatic check(s) did not pass`);
+  return out;
+}
+
+function ReviewCard({ q, onReview, onDelete }: { q: Question; onReview: (s: "verified" | "rejected" | "unverified") => void; onDelete: () => void }) {
+  const warn = warnings(q);
+  const checks = Object.entries(q.generation_meta?.checks ?? {});
+  return (
+    <li className="rounded-lg border border-border p-4">
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        <span className="font-medium">#{q.id}</span>
+        {q.company && <Badge>{q.company.name}</Badge>}
+        <Badge>{q.topic}</Badge>
+        <Badge>{q.difficulty}</Badge>
+        <Badge>{q.question_type === "mcq" ? "MCQ" : q.question_type}</Badge>
+        <Badge tone={REVIEW_TONE[q.verification_status] ?? "neutral"}>{q.verification_status}</Badge>
+        {!q.is_active && <Badge tone="warning">{q.batch_id ? "not live" : "reserve"}</Badge>}
+      </div>
+      <p className="mt-3 whitespace-pre-wrap text-sm font-medium">{q.question_text}</p>
+
+      {/* Answer key */}
+      {q.question_type === "mcq" && q.options && (
+        <ol className="mt-3 space-y-1 text-sm">
+          {q.options.map((o, i) => {
+            const correct = i === q.correct_option_index;
+            return (
+              <li
+                key={i}
+                className={cn(
+                  "flex items-start gap-2 rounded-md px-2.5 py-1.5",
+                  correct ? "bg-success-soft font-medium text-success" : "text-muted",
+                )}
+              >
+                <span className="w-4 shrink-0">{"ABCDEFGH"[i]}.</span>
+                <span className="flex-1 whitespace-pre-wrap">{o}</span>
+                {correct && <span className="inline-flex shrink-0 items-center gap-1 text-xs"><CircleCheck aria-hidden className="size-3.5" /> Correct answer</span>}
+              </li>
+            );
+          })}
+        </ol>
+      )}
+      {q.question_type === "numeric" && (
+        <p className="mt-3 rounded-md bg-success-soft px-2.5 py-1.5 text-sm font-medium text-success">
+          Answer: {q.numeric_answer ?? "missing"}
+          {q.numeric_tolerance ? ` (± ${q.numeric_tolerance})` : ""}
+        </p>
+      )}
+      {q.explanation && (
+        <div className="mt-3 rounded-md border border-border bg-surface-muted/50 p-3 text-sm">
+          <p className="mb-1 text-xs font-medium text-muted">{q.question_type === "subjective" ? "Model answer / key points" : "Explanation"}</p>
+          <p className="whitespace-pre-wrap">{q.explanation}</p>
+        </div>
+      )}
+
+      {/* How it was checked */}
+      <div className="mt-3 flex flex-wrap items-center gap-1.5 text-xs">
+        <span className="text-muted">Answer checked by:</span>
+        <Badge tone={q.answer_check ? "primary" : "neutral"}>
+          {q.answer_check
+            ? CHECK_LABEL[q.answer_check] ?? q.answer_check
+            : q.generation_meta
+              ? "no automatic check recorded"
+              : "hand-written starter question (check the key yourself)"}
+        </Badge>
+        {q.generation_meta?.generator && <span className="text-muted">· generator: {q.generation_meta.generator}</span>}
+      </div>
+      {checks.length > 0 && (
+        <ul className="mt-2 flex flex-wrap gap-1.5">
+          {checks.map(([k, v]) => (
+            <li key={k}>
+              <Badge tone={String(v).startsWith("pass") ? "success" : "danger"} title={String(v)}>
+                {k.replace(/_/g, " ")}: {String(v).startsWith("pass") ? "pass" : String(v).slice(0, 60)}
+              </Badge>
+            </li>
+          ))}
+        </ul>
+      )}
+      {warn.length > 0 && (
+        <Alert tone="warning" className="mt-3" title="Check before approving">
+          <ul className="list-disc pl-4">{warn.map((w) => <li key={w}>{w}</li>)}</ul>
+        </Alert>
+      )}
+      <div className="mt-3"><Provenance source={q} /></div>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <Button size="sm" variant="secondary" onClick={() => onReview("verified")} disabled={q.verification_status === "verified"}>
+          <CircleCheck aria-hidden className="size-4 text-success" /> Approve
+        </Button>
+        <Button size="sm" variant="secondary" onClick={() => onReview("rejected")} disabled={q.verification_status === "rejected"}>
+          <CircleX aria-hidden className="size-4 text-danger" /> Reject
+        </Button>
+        {q.verification_status === "rejected" && (
+          <Button size="sm" variant="ghost" onClick={() => onReview("unverified")}>Restore</Button>
+        )}
+        <Button size="sm" variant="danger" className="ml-auto" onClick={onDelete}>Delete</Button>
+      </div>
+    </li>
+  );
+}
 
 /** Browse every question (admins also see hidden / reserve ones), approve, reject or delete. */
 export function QuestionsPanel() {
@@ -57,7 +182,11 @@ export function QuestionsPanel() {
   return (
     <Card>
       <CardTitle>Questions</CardTitle>
-      <p className="mt-1 text-sm text-muted">Rejected questions are never shown to candidates. Approving marks a question as verified by an admin.</p>
+      <p className="mt-1 text-sm text-muted">
+        Each question shows its answer key, explanation, how the answer was checked, and warnings for obvious problems. Approve when
+        the question is clear and the marked answer is right; reject to hide it from candidates. Tip: filter by &quot;unverified&quot; to
+        work through the review queue.
+      </p>
       <div className="mt-3 grid gap-2 sm:grid-cols-4">
         <Input aria-label="Search questions" placeholder="Search text" value={filters.q} onChange={(e) => setFilter("q", e.target.value)} />
         <Select aria-label="Company" value={filters.company} onChange={(e) => setFilter("company", e.target.value)}>
@@ -80,29 +209,7 @@ export function QuestionsPanel() {
           <p className="mt-3 text-sm text-muted">{list.data.total} questions</p>
           <ul className="mt-2 space-y-3">
             {list.data.items.map((q) => (
-              <li key={q.id} className="rounded-md border border-border p-3">
-                <div className="flex flex-wrap items-center gap-2 text-xs">
-                  <span className="font-medium">#{q.id}</span>
-                  {q.company && <Badge>{q.company.name}</Badge>}
-                  <Badge>{q.topic}</Badge>
-                  <Badge>{q.difficulty}</Badge>
-                  <Badge tone={REVIEW_TONE[q.verification_status] ?? "neutral"}>{q.verification_status}</Badge>
-                  {!q.is_active && <Badge tone="warning">{q.batch_id ? "not live" : "reserve"}</Badge>}
-                </div>
-                <p className="mt-2 whitespace-pre-wrap text-sm">{q.question_text}</p>
-                {q.options && (
-                  <ol className="mt-1 list-[upper-alpha] pl-6 text-sm text-muted">{q.options.map((o, i) => <li key={i}>{o}</li>)}</ol>
-                )}
-                <div className="mt-2"><Provenance source={q} /></div>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  <Button size="sm" variant="secondary" onClick={() => review(q.id, "verified")} disabled={q.verification_status === "verified"}>Approve</Button>
-                  <Button size="sm" variant="secondary" onClick={() => review(q.id, "rejected")} disabled={q.verification_status === "rejected"}>Reject</Button>
-                  {q.verification_status === "rejected" && (
-                    <Button size="sm" variant="ghost" onClick={() => review(q.id, "unverified")}>Restore</Button>
-                  )}
-                  <Button size="sm" variant="danger" onClick={() => remove(q.id)}>Delete</Button>
-                </div>
-              </li>
+              <ReviewCard key={q.id} q={q} onReview={(st) => review(q.id, st)} onDelete={() => remove(q.id)} />
             ))}
           </ul>
           <div className="mt-4 flex items-center gap-2 text-sm">

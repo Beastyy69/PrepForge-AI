@@ -87,7 +87,8 @@ def _visible(question: QuestionRecord | None, user) -> QuestionRecord:
 
 
 # Questions ki list: search (q), filters aur pages ke saath.
-@router.get("", response_model=Page[QuestionPublic])
+# Admins get the answer key, explanation and check results too (to judge approve / reject).
+@router.get("", response_model=Page[QuestionWithAnswer] | Page[QuestionPublic])
 def list_questions(
     db: DB,
     user: CurrentUser,
@@ -149,7 +150,8 @@ def list_questions(
         """,
         params,
     )
-    return Page(items=[_for_user(r, user) for r in rows], total=total or 0, page=page, page_size=page_size)
+    return Page[QuestionWithAnswer](items=[_for_user(r, user, model=QuestionWithAnswer) for r in rows],
+                                    total=total or 0, page=page, page_size=page_size)
 
 
 # WHERE part of the question list (used for both the count and the page).

@@ -165,6 +165,7 @@ class QuestionWithAnswer(QuestionPublic):
     numeric_tolerance: float | None
     generation_meta: dict | None = None  # admin ke liye: har check ka poora result
     is_hidden: bool = False
+    answer_check: str | None = None  # how the key was verified: code_computed / code_executed / published_source / ai_checked / admin_verified
 
 
 # Admin review: question ko verified (approve) ya rejected (students se chhupao) karo.

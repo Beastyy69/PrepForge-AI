@@ -25,7 +25,7 @@ from prepforge_ai.interview import speech_metrics
 from prepforge_ai.interview.interview_ai import (
     CHECK_UNDERSTANDING, DISCLAIMER, RUBRIC, SCALE, TYPE_CATEGORIES, InterviewContext, get_interviewer, is_dont_know, overall,
 )
-from app.services.search.retrieval import SearchFilters, get_retriever
+from app.services.interviews import interview_bank
 
 router = APIRouter(prefix="/interviews", tags=["interviews"])
 
@@ -171,91 +171,29 @@ def _context(db, s: Record, want_follow_up=False, last_eval=None) -> InterviewCo
 
 
 def _bank_ids(turns) -> set[int]:
-    return {src["question_id"] for t in turns for src in (t.sources or []) if src.get("question_id")}
-
-
-# Is user ke PICHLE interviews me kaunse bank sawal aa chuke (taaki har interview same sawal se shuru na ho).
-def _history_ids(db, user_id: int, session_id: int, limit_sessions: int = 30) -> set[int]:
-    rows = db.fetch_all(
-        """
-        SELECT t.sources FROM interview_turns t
-        WHERE t.session_id IN (SELECT id FROM interview_sessions
-                               WHERE user_id = %(u)s AND id <> %(s)s ORDER BY id DESC LIMIT %(n)s)
-        """,
-        {"u": user_id, "s": session_id, "n": limit_sessions},
-    )
-    return {src["question_id"] for r in rows for src in (r["sources"] or []) if src.get("question_id")}
-
-
-# Interview type + company ke liye bank me kaunse topics hain (jaise "Operating systems", "DBMS").
-def _bank_topics(db, categories: list[str], company_id: int | None) -> list[str]:
-    rows = db.fetch_all(
-        """
-        SELECT DISTINCT topic FROM questions
-        WHERE category = ANY(%(c)s) AND question_type = 'subjective' AND is_active
-          AND verification_status <> 'rejected' AND is_hidden = false
-          AND (%(co)s::int IS NULL OR company_id = %(co)s OR company_id IS NULL)
-        """,
-        {"c": categories, "co": company_id},
-    )
-    return sorted(r["topic"] for r in rows if r["topic"])
+    """Interview-bank question ids already asked in this interview."""
+    return {src["interview_question_id"] for t in turns for src in (t.sources or []) if src.get("interview_question_id")}
 
 
 def _bank_candidates(db, s: Record, company, resume: dict | None) -> list[dict]:
-    """RAG retrieval for the next MAIN question.
+    """Candidates for the next MAIN question from the separate interview question bank.
 
-    Before this fix every interview sent the same query ("<role> <type> <company>"), whose words never appear
-    in the bank, and only skipped questions from the current session - so the search returned nothing and the
-    id-ordered fallback always put the same question first. Now:
-      - the query targets a bank topic not yet covered in this interview (role/skills add context),
-      - questions from this user's past interviews are skipped (until the bank runs out),
-      - candidates are shuffled so the model is not always handed the same first question.
+    The bank (interview_questions) keeps one active batch per category at 60% AI-generated / 40% authentic and
+    builds a new batch when 90% of a batch has been asked. Here: questions this user has never been asked come
+    first, a topic not yet covered in this interview is preferred, and the interview itself is kept near 60:40.
     """
     categories = list(TYPE_CATEGORIES[s.interview_type])
-    current = _bank_ids(s.turns)
-    history = _history_ids(db, s.user_id, s.id)
     used_topics = {(t.topic or "").lower() for t in s.turns if t.kind == "main"}
-    topics = _bank_topics(db, categories, s.company_id)
+    topics = sorted({r["topic"] for r in db.fetch_all(
+        "SELECT DISTINCT topic FROM interview_questions WHERE category = ANY(%(c)s) AND status = 'active'",
+        {"c": categories},
+    )})
     fresh_topics = [t for t in topics if t.lower() not in used_topics] or topics
     topic = random.choice(fresh_topics) if fresh_topics else ""
-
-    query_parts = [topic, s.role_title or "", company.name if company else ""]
-    if resume:
-        query_parts += (resume.get("skills") or [])[:10]
-    query = " ".join(p for p in query_parts if p) or s.interview_type
-
-    def search(exclude: set[int]) -> list[dict]:
-        filters = SearchFilters(categories=categories, question_types=["subjective"],
-                                company_id=s.company_id, exclude_ids=exclude)
-        found = get_retriever().search(db, query, filters, limit=8)["results"]
-        if len(found) < 3:
-            # Backup: matching bank questions in RANDOM order (was ORDER BY id -> always the same first question).
-            seen = {r["question_id"] for r in found}
-            found += [
-                {"question_id": q["id"], "question_text": q["question_text"], "topic": q["topic"],
-                 "difficulty": q["difficulty"]}
-                for q in db.fetch_all(
-                    """
-                    SELECT id, question_text, topic, difficulty FROM questions
-                    WHERE category = ANY(%(categories)s) AND question_type = 'subjective' AND is_active
-                      AND verification_status <> 'rejected' AND is_hidden = false
-                      AND (%(co)s::int IS NULL OR company_id = %(co)s OR company_id IS NULL)
-                      AND NOT (id = ANY(%(exclude_ids)s::int[]))
-                    ORDER BY random() LIMIT 10
-                    """,
-                    {"categories": categories, "co": s.company_id, "exclude_ids": sorted(exclude)},
-                )
-                if q["id"] not in seen
-            ]
-        return found
-
-    found = search(current | history)
-    if len(found) < 3:
-        found = search(current)  # bank is small and the user has seen it all: allow repeats from past interviews
-    random.shuffle(found)
-    # Chosen topic first, then preferred difficulty; sort is stable so the shuffle survives within each group.
-    found.sort(key=lambda r: ((r.get("topic") or "").lower() != topic.lower(), r["difficulty"] != s.difficulty))
-    return found
+    asked_origins = [src["origin"] for t in s.turns if t.kind == "main" for src in (t.sources or [])
+                     if src.get("interview_question_id") and src.get("origin")]
+    return interview_bank.candidates(db, categories, s.user_id, _bank_ids(s.turns), asked_origins,
+                                     preferred_topic=topic, difficulty=s.difficulty, covered_topics=used_topics)
 
 
 # Score se: jawab galat tha? (NVIDIA correctness deta hai; mock nahi deta, tab relevance se.)
@@ -273,20 +211,18 @@ def _ask_next(db, s: Record, want_follow_up=False, last_eval=None, purpose: str 
     ctx = _context(db, s, want_follow_up, last_eval)
     q, generated_by = interviewer.next_question(ctx)
     sources = []
-    if q.source_question_id:
-        bank = db.fetch_one(
-            "SELECT id, source_type, source_url, verification_status FROM questions WHERE id = %(id)s",
-            {"id": q.source_question_id},
+    bank = interview_bank.get_question(db, q.source_question_id) if q.source_question_id else None
+    if bank:
+        sources.append(
+            {
+                "interview_question_id": bank["id"],
+                "origin": bank["origin"],  # authentic | ai_generated
+                "source_type": bank["origin"],  # older frontends read source_type
+                "source_name": bank["source_name"],
+                "source_url": bank["source_url"],
+                "batch_id": bank["batch_id"],
+            }
         )
-        if bank:
-            sources.append(
-                {
-                    "question_id": bank["id"],
-                    "source_type": bank["source_type"],
-                    "source_url": bank["source_url"],
-                    "verification_status": bank["verification_status"],
-                }
-            )
     if not sources:
         sources.append({"generated": True, "by": generated_by})
     if purpose:
@@ -303,6 +239,9 @@ def _ask_next(db, s: Record, want_follow_up=False, last_eval=None, purpose: str 
     )
     turn = _turn(row)
     s.turns.append(turn)
+    if bank:
+        # counts towards the batch's usage; at 90% used a new 60:40 batch is built for this category
+        interview_bank.record_use(db, bank["id"], s.user_id, s.id)
     return turn
 
 
@@ -468,12 +407,15 @@ def answer(session_id: int, body: AnswerIn, db: DB, user: CurrentUser):
     interviewer = get_interviewer()
     ctx = _context(db, s, want_follow_up=True)
     # Bank sawal ke key points (follow-up ho to uske main sawal ke) - scoring aur explanation dono me kaam aate hain.
-    bank_id = next((src.get("question_id") for src in (turn.sources or []) if src.get("question_id")), None)
+    def bank_of(t) -> int | None:
+        return next((src.get("interview_question_id") for src in (t.sources or []) if src.get("interview_question_id")), None)
+
+    bank_id = bank_of(turn)
     if bank_id is None and turn.kind == "follow_up":
         parent = next((t for t in reversed(s.turns) if t.kind == "main"), None)
-        bank_id = next((src.get("question_id") for src in (parent.sources or []) if src.get("question_id")), None) if parent else None
-    bank = db.fetch_one("SELECT explanation FROM questions WHERE id = %(id)s", {"id": bank_id}) if bank_id else None
-    key_points = bank["explanation"] if bank else None
+        bank_id = bank_of(parent) if parent else None
+    bank = interview_bank.get_question(db, bank_id) if bank_id else None
+    key_points = bank["key_points"] if bank else None
     if body.skipped:
         evaluation = {
             "scores": {"relevance": 1, "correctness": None, "depth": 1, "structure": 1, "clarity": 1, "examples": 1},

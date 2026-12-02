@@ -63,7 +63,8 @@ def test_practice_interview_full_flow(client, candidate):
     s = r.json()
     assert s["provider"] == "mock-heuristic"
     assert len(s["turns"]) == 1 and s["turns"][0]["kind"] == "main"
-    assert s["turns"][0]["sources"][0]["source_type"] == "ai_generated"  # attributed to the bank
+    src = s["turns"][0]["sources"][0]
+    assert src["interview_question_id"] and src["origin"] == "ai_generated"  # attributed to the interview bank
 
     # Short answer -> follow-up
     s = client.post(f"/interviews/{s['id']}/answer", json={"answer_text": "Not sure."}, headers=candidate).json()
@@ -209,7 +210,7 @@ def _first_bank_id(session: dict, db) -> int | None:
     sources = db.fetch_value(
         "SELECT sources FROM interview_turns WHERE session_id = %(s)s AND position = 0", {"s": session["id"]}
     )
-    return next((src["question_id"] for src in sources or [] if src.get("question_id")), None)
+    return next((src["interview_question_id"] for src in sources or [] if src.get("interview_question_id")), None)
 
 
 def test_new_interview_skips_questions_from_past_interviews(client, candidate, db):
@@ -305,5 +306,5 @@ def test_ui_ux_interview_asks_ui_ux_questions(client, candidate, db):
     assert s.status_code == 201, s.text
     first = s.json()["turns"][0]["question"]
     ux = {r["question_text"] for r in db.fetch_all(
-        "SELECT question_text FROM questions WHERE category = 'ui_ux_design' AND question_type = 'subjective'")}
+        "SELECT question_text FROM interview_questions WHERE category = 'ui_ux_design'")}
     assert first in ux

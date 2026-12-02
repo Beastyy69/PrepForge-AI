@@ -62,6 +62,11 @@ from prepforge_ai.providers.embeddings import MockHashEmbedder  # noqa: E402
 from prepforge_ai.providers.rerank import LexicalReranker  # noqa: E402
 from app.seed.seed import seed_all  # noqa: E402
 from app.services.search.retrieval import Retriever, set_retriever  # noqa: E402
+from app.services.interviews import interview_bank  # noqa: E402
+
+# New interview batches are built inside the request in tests (a background thread would write outside the
+# test transaction).
+interview_bank.ASYNC_REBUILD = False
 
 assert settings.database_name == TEST_DB and engine.url.database == TEST_DB
 
@@ -152,6 +157,12 @@ def _register(client, email, password="Passw0rd!", name="Test User"):
 @pytest.fixture()
 def candidate(client):
     return _register(client, "candidate@example.com")
+
+
+@pytest.fixture()
+def candidate_user(candidate, db) -> int:
+    """User id of the `candidate` account."""
+    return db.fetch_value("SELECT id FROM users WHERE email = 'candidate@example.com'")
 
 
 @pytest.fixture()

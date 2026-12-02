@@ -44,7 +44,17 @@ type Turn = {
   kind: "main" | "follow_up";
   question: string;
   topic: string | null;
-  sources: { question_id?: number; source_type?: string; generated?: boolean; by?: string; purpose?: string }[];
+  sources: {
+    question_id?: number;
+    interview_question_id?: number;
+    origin?: "authentic" | "ai_generated";
+    source_name?: string | null;
+    source_url?: string | null;
+    source_type?: string;
+    generated?: boolean;
+    by?: string;
+    purpose?: string;
+  }[];
   answer: string | null;
   generated_by: string;
   evaluation?: Evaluation;
@@ -566,7 +576,21 @@ export function InterviewRoom({ id }: { id: number }) {
                     <button type="button" onClick={() => speak(current.question, setSpeaking)} className="inline-flex items-center gap-1 rounded hover:text-foreground">
                       <Volume2 className="h-3.5 w-3.5" aria-hidden /> Replay question
                     </button>
-                    {current.sources[0]?.source_type && <span>Source: question bank ({current.sources[0].source_type.replace("_", " ")})</span>}
+                    {current.sources[0]?.origin === "authentic" && (
+                      <span>
+                        Authentic interview question
+                        {current.sources[0].source_url && (
+                          <>
+                            {" · "}
+                            <a href={current.sources[0].source_url} target="_blank" rel="noreferrer" className="underline hover:text-foreground">
+                              {current.sources[0].source_name ?? "source"}
+                            </a>
+                          </>
+                        )}
+                      </span>
+                    )}
+                    {current.sources[0]?.origin === "ai_generated" && <span>AI-generated interview question</span>}
+                    {!current.sources[0]?.origin && current.sources[0]?.source_type && <span>Source: question bank ({current.sources[0].source_type.replace("_", " ")})</span>}
                     {current.sources[0]?.generated && <span>Source: generated follow-up</span>}
                   </div>
                 </div>

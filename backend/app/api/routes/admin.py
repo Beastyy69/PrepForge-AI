@@ -131,3 +131,26 @@ def update_user(user_id: int, body: AdminUserUpdate, db: DB, admin: AdminUser):
         db.execute("UPDATE users SET is_active = %(a)s WHERE id = %(id)s", {"a": body.is_active, "id": user_id})
     db.commit()
     return db.fetch_one(f"{USER_LIST} WHERE u.id = %(id)s", {"id": user_id})
+
+
+# ---------- interview question bank (separate from the MCQ bank) ----------
+
+@router.get("/interview-bank")
+def interview_bank_report(db: DB, _: AdminUser) -> list[dict]:
+    """Per category: active batch, 60:40 split, how much of it has been used, reserve and retired counts."""
+    from app.services.interviews import interview_bank
+
+    return interview_bank.report(db)
+
+
+@router.post("/interview-bank/{category}/rebuild")
+def interview_bank_rebuild(category: str, db: DB, _: AdminUser) -> dict:
+    """Start a new batch for one category now (normally automatic at 90% usage)."""
+    from app.core.errors import not_found
+    from app.services.interviews import interview_bank
+
+    if category not in interview_bank.CATEGORIES:
+        raise not_found("Category")
+    result = interview_bank.build_batch(db, category, reason="admin")
+    db.commit()
+    return result

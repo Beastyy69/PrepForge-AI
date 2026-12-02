@@ -2,7 +2,7 @@
 # Seed data database me daalta hai. Baar baar chalao to bhi duplicate nahi banta.
 # Chalane ke liye: python -m app.seed.seed
 
-"""Idempotent seeding: safe to run many times; never deletes or overwrites rows.
+"""Idempotent seeding: safe to run many times. Only the coding bank is kept in sync (added, updated, pruned).
 
 Usage:  python -m app.seed.seed            (development DB)
 """
@@ -12,7 +12,10 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.models import AssessmentTemplate, CodingProblem, CodingTestCase, Company, Question, QuestionBatch
-from app.seed import coding_data, companies_data, data
+from app.coding_bank import REGISTRY as CODING_BANK, build_tests
+from app.db.connection import open_database
+from app.seed import companies_data, data
+from app.services.interviews import interview_bank
 from app.seed.authentic import seed_authentic
 from app.seed.patterns import seed_patterns
 from app.services.questions.company_mapping import assign_companies
@@ -139,50 +142,60 @@ def seed_all(db: Session) -> dict[str, int]:
         )
         added["templates"] += 1
 
-    existing = {cp.slug: cp for cp in db.scalars(select(CodingProblem))}
-    # Starter + company-style problems (coding_problems.json, 100+ hidden tests each)
-    for p in coding_data.COMPANY_CODING_PROBLEMS:
-        if p["slug"] in existing:
-            # Already seeded: refresh the test cases if the JSON has changed (e.g. more tests were added).
-            current = existing[p["slug"]]
-            if current.generator:
-                continue
-            stored = [(t.input_data, t.expected_output, t.is_hidden)
-                      for t in sorted(current.test_cases, key=lambda t: t.position)]
-            if stored != list(p["tests"]):
-                current.test_cases.clear()
-                db.flush()
-                for i, (inp, out, hidden) in enumerate(p["tests"]):
-                    current.test_cases.append(
-                        CodingTestCase(position=i, input_data=inp, expected_output=out, is_hidden=hidden)
-                    )
-                added["coding_tests_refreshed"] = added.get("coding_tests_refreshed", 0) + 1
-            continue
-        company = companies.get(p["company"]) if p["company"] else None
-        problem = CodingProblem(
-            slug=p["slug"],
-            title=p["title"],
-            statement=p["statement"],
-            input_format=p["input_format"],
-            output_format=p["output_format"],
-            constraints=p["constraints"],
-            difficulty=p["difficulty"],
-            topic=p["topic"],
-            company_id=company.id if company else None,
-            source_type="original_practice",
-            starter_code=dict(data.STARTER),
-            time_limit_seconds=p.get("time_limit", 2.0),
-            memory_limit_kb=128000,
-        )
-        for i, (inp, out, hidden) in enumerate(p["tests"]):
-            problem.test_cases.append(
-                CodingTestCase(position=i, input_data=inp, expected_output=out, is_hidden=hidden)
-            )
-        db.add(problem)
-        added["coding_problems"] += 1
+    added.update(seed_coding_bank(db, companies))
 
     db.commit()
+    # Separate interview question bank: authentic library + the first 60:40 batch of every category.
+    with open_database() as idb:
+        added.update(interview_bank.seed_library(idb))
     return added
+
+
+# Coding bank (app/coding_bank): 100 verified problems -> coding_problems + coding_test_cases.
+# Naya problem add hota hai, badla hua problem update hota hai (tests bhi), bank se hataya gaya problem DB se hatta hai.
+def seed_coding_bank(db: Session, companies: dict[str, Company]) -> dict[str, int]:
+    out = {"coding_problems": 0, "coding_problems_updated": 0, "coding_problems_removed": 0}
+    existing = {cp.slug: cp for cp in db.scalars(select(CodingProblem))}
+    for slug, cp in existing.items():
+        # problems made with the admin AI generator are not part of the bank file: never prune those
+        if slug not in CODING_BANK and cp.source_type != "ai_generated_admin":
+            db.delete(cp)  # old problem no longer in the verified bank (its submissions go with it)
+            out["coding_problems_removed"] += 1
+    db.flush()
+    for slug, bp in CODING_BANK.items():
+        company = companies.get(bp.company) if bp.company else None
+        fields = {
+            "title": bp.title, "statement": bp.statement, "input_format": bp.input_format,
+            "output_format": bp.output_format, "constraints": "\n".join(bp.constraints),
+            "difficulty": bp.difficulty, "topic": bp.topic, "company_id": company.id if company else None,
+            "source_type": "authentic_classic" if bp.origin == "authentic" else "ai_generated_original",
+            "starter_code": dict(data.STARTER), "time_limit_seconds": bp.time_limit, "memory_limit_kb": 128000,
+            "origin": bp.origin, "source_name": bp.source_name, "source_url": bp.source_url,
+            "examples": [{"input": e.input, "output": e.output, "explanation": e.explanation} for e in bp.examples],
+            "hints": list(bp.hints), "tags": list(bp.tags),
+        }
+        tests = build_tests(bp)
+        cp = existing.get(slug)
+        if cp is None:
+            cp = CodingProblem(slug=slug, **fields)
+            db.add(cp)
+            out["coding_problems"] += 1
+        else:
+            changed = any(getattr(cp, k) != v for k, v in fields.items())
+            for k, v in fields.items():
+                setattr(cp, k, v)
+            stored = [(t.input_data, t.expected_output, t.is_hidden)
+                      for t in sorted(cp.test_cases, key=lambda t: t.position)]
+            if stored == tests:
+                out["coding_problems_updated"] += changed
+                continue
+            cp.test_cases.clear()
+            db.flush()
+            out["coding_problems_updated"] += 1
+        for i, (inp, exp, hidden) in enumerate(tests):
+            cp.test_cases.append(CodingTestCase(position=i, input_data=inp, expected_output=exp, is_hidden=hidden))
+    db.flush()
+    return out
 
 
 # Command line se chalane pe yeh hissa chalta hai.

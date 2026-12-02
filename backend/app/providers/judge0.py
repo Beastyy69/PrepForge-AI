@@ -148,17 +148,21 @@ WANDBOX_CHUNK = 26  # max tests per Wandbox request
 
 # Tests ko Wandbox requests me baanto: max 26 tests, aur expected outputs ka size reply-cap (~128 KB) me fit ho.
 def _wandbox_chunks(inputs: list[str], expected: list[str] | None) -> list[list[str]]:
-    from app.providers.wandbox import RESPONSE_BUDGET, batch_cost
+    from app.providers.wandbox import REQUEST_BUDGET, RESPONSE_BUDGET, batch_cost
 
     chunks: list[list[str]] = [[]]
-    used = 0
+    used = sent = 0
     for i, text in enumerate(inputs):
         cost = batch_cost(expected[i]) if expected else 0
-        if chunks[-1] and (len(chunks[-1]) >= WANDBOX_CHUNK or used + cost > RESPONSE_BUDGET):
+        size = len(text.encode("utf-8"))
+        # limits: tests per request, reply size (outputs) and request size (inputs)
+        if chunks[-1] and (len(chunks[-1]) >= WANDBOX_CHUNK or used + cost > RESPONSE_BUDGET
+                           or sent + size > REQUEST_BUDGET):
             chunks.append([])
-            used = 0
+            used = sent = 0
         chunks[-1].append(text)
         used += cost
+        sent += size
     return chunks
 
 

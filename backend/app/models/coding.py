@@ -35,10 +35,17 @@ class CodingProblem(Base):
     time_limit_seconds: Mapped[float] = mapped_column(default=2.0)
     memory_limit_kb: Mapped[int] = mapped_column(Integer, default=128000)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
-    # Generated problems belong to one user (NULL = shared curated problem). Their tests are rebuilt from
-    # `generator` ({family, seed, version}) instead of being stored in coding_test_cases.
-    owner_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
-    generator: Mapped[dict | None] = mapped_column(JSONB)
+    # 'authentic' = classic LeetCode/GfG problem (source link); 'ai_generated' = original problem written by AI.
+    # Both come from app/coding_bank and are verified (reference solution + brute-force cross-check).
+    origin: Mapped[str] = mapped_column(Text, default="ai_generated")
+    source_name: Mapped[str | None] = mapped_column(Text)
+    source_url: Mapped[str | None] = mapped_column(Text)
+    examples: Mapped[list] = mapped_column(JSONB, default=list)  # [{input, output, explanation}]
+    hints: Mapped[list] = mapped_column(JSONB, default=list)
+    tags: Mapped[list] = mapped_column(JSONB, default=list)
+    # Admin AI generator: drafts stay unpublished until an admin reviews them (migration 0012).
+    published: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    generation_meta: Mapped[dict | None] = mapped_column(JSONB)
 
     test_cases: Mapped[list["CodingTestCase"]] = relationship(
         order_by="CodingTestCase.position", cascade="all, delete-orphan"
@@ -75,7 +82,7 @@ class CodingSubmission(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
-# User ke coding set N me kaunsi problem kis position pe hai (har set = 50 generated problems).
+# User ke coding set N me kaunsi bank problem kis position pe hai (har set = 25 authentic + 25 AI-generated).
 class CodingSetItem(Base):
     __tablename__ = "coding_set_items"
 

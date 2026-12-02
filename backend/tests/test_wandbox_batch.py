@@ -95,21 +95,24 @@ def test_compile_error_reported_once(monkeypatch):
 
 def test_submit_through_api_batches_wandbox_requests(client, candidate, monkeypatch):
     monkeypatch.setattr(settings, "code_runner", "wandbox")
-    detail = client.get("/coding/problems/count-vowels", headers=candidate).json()
-    assert len(detail["sample_tests"]) + detail["hidden_test_count"] == 102
+    detail = client.get("/coding/problems/valid-anagram", headers=candidate).json()
+    assert len(detail["sample_tests"]) + detail["hidden_test_count"] == 106
 
-    # a correct "program": the fake sandbox answers every case with the right vowel count
+    # a correct "program": the fake sandbox answers every case with the right verdict
     def fake_batch(language, source, inputs, time_limit, stop):
-        return [{"status_id": 0, "status": "accepted", "stdout": str(sum(t.lower().count(v) for v in "aeiou")),
-                 "stderr": "", "compile_output": "", "time": None, "memory": None} for t in inputs]
+        def ok(t):
+            a, b = t.split()
+            return "true" if sorted(a) == sorted(b) else "false"
+        return [{"status_id": 0, "status": "accepted", "stdout": ok(t), "stderr": "", "compile_output": "",
+                 "time": None, "memory": None} for t in inputs]
 
     calls = []
     monkeypatch.setattr(wandbox, "run_batch", lambda *a: calls.append(a) or fake_batch(*a))
-    r = client.post("/coding/problems/count-vowels/submit", json={"language": "python", "source_code": "..."},
+    r = client.post("/coding/problems/valid-anagram/submit", json={"language": "python", "source_code": "..."},
                     headers=candidate).json()
-    assert r["status"] == "accepted" and r["passed"] == r["total"] == 102
-    # 102 tests go in chunks of WANDBOX_CHUNK (26) -> 4 requests, every test sent once, stop on fail
-    assert len(calls) == 4 and sum(len(c[2]) for c in calls) == 102 and all(c[4] is True for c in calls)
+    assert r["status"] == "accepted" and r["passed"] == r["total"] == 106
+    # 106 tests go in chunks (size limited by WANDBOX_CHUNK and payload size), every test sent once, stop on fail
+    assert len(calls) >= 4 and sum(len(c[2]) for c in calls) == 106 and all(c[4] is True for c in calls)
     assert judge0.provider_name() == "wandbox"
 
 

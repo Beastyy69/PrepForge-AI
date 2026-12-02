@@ -195,6 +195,7 @@ _MAX_OUT = 1 << 20  # 1 MB per stream per test
 # Wandbox returns at most ~128 KB of program output per request; frames are base64 (+33%), so one test's
 # stdout can be about 90 KB. Callers size their batches with batch_cost() to stay under the cap.
 RESPONSE_BUDGET = 100_000
+REQUEST_BUDGET = 400_000  # bytes of test input per request (big hidden tests go in smaller batches)
 _CUT_AT = 125_000  # a reply this long that ends mid-line was cut off by Wandbox
 OUTPUT_LIMIT = 90_000
 

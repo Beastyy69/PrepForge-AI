@@ -1,72 +1,67 @@
 # ===== Yeh file kya karti hai =====
-# Coding routes: problems, run, submit, history, hint.
+# Coding routes: problems (verified bank), run, submit, history, hint.
 # Code kabhi is server pe nahi chalta - sirf Judge0 sandbox me.
 
-"""Coding problems and execution via Judge0 (isolated sandbox).
+"""Coding problems from the verified bank, executed in an isolated sandbox (Wandbox or Judge0).
 
-Hidden test inputs/expected outputs are never returned to candidates.
+Answer checking: every expected output comes from the problem's reference solution, which is cross-checked against
+a brute-force solution when the bank is built. Output comparison ignores only trailing spaces at line ends and
+trailing blank lines (like LeetCode/GfG); everything else must match exactly.
 """
 
 import re
-from typing import Literal
-
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 
-from app.api.deps import CurrentUser, ai_rate_limit
-from app.api.deps import DB
-from app.core.errors import AppError, not_found
+from app.api.deps import DB, CurrentUser, ai_rate_limit
+from app.coding_bank import REGISTRY, BadInput, expected_for
+from app.core.errors import not_found
 from app.db.connection import Jsonb
 from app.db.records import Record
 from app.providers import judge0
-from prepforge_ai.providers import nvidia
 from app.providers.judge0 import output_matches
 from app.services.coding import problem_sets
-from app.services.coding.generator import build_tests
 from prepforge_ai.interview.interview_ai import DISCLAIMER, get_interviewer
+from prepforge_ai.providers import nvidia
 
 router = APIRouter(prefix="/coding", tags=["coding"])
 Language = Literal["python", "c", "cpp", "java"]
+MAX_CUSTOM_CASES = 8
+REVEAL_LIMIT = 2000  # a failing hidden test is shown (LeetCode style) when its input and output are this small
 
 
-# User ka code + language (+ optional custom input).
+# User ka code + language (+ optional apne test cases).
 class CodeIn(BaseModel):
     language: Language
     source_code: str = Field(min_length=1, max_length=65_536)
-    custom_input: str | None = Field(default=None, max_length=65_536)
+    # Run only: the test cases from the "Testcase" tab. Expected output is computed by the reference solution.
+    custom_inputs: list[Annotated[str, Field(max_length=20_000)]] | None = Field(default=None, max_length=MAX_CUSTOM_CASES)
 
 
 PROBLEM_COLUMNS = """
     id, slug, title, statement, input_format, output_format, constraints, difficulty, topic, company_id,
-    source_type, starter_code, time_limit_seconds, memory_limit_kb, created_at, owner_user_id, generator
+    source_type, starter_code, time_limit_seconds, memory_limit_kb, created_at, origin, source_name, source_url,
+    examples, hints, tags, published, generation_meta
 """
 
 
 # Slug se problem lao (test cases ke saath), nahi mili to 404.
-# Generated problem sirf uske owner (aur admin) ko dikhti hai; uske tests generator se dobara bante hain.
-def _problem(db, slug: str, user) -> Record:
+def _problem(db, slug: str, user, with_tests: bool = True) -> Record:
     row = db.fetch_one(f"SELECT {PROBLEM_COLUMNS} FROM coding_problems WHERE slug = %(slug)s", {"slug": slug})
-    if row is None or (row["owner_user_id"] is not None and row["owner_user_id"] != user.id and user.role != "admin"):
+    # unpublished drafts from the admin AI generator: only admins can open (preview) them
+    if row is None or (not row["published"] and user.role != "admin"):
         raise not_found("Problem")
     p = Record(row)
-    if p.generator:
-        p.test_cases = [
-            Record({"id": None, "problem_id": p.id, "position": i, "input_data": inp, "expected_output": out,
-                    "is_hidden": hidden})
-            for i, (inp, out, hidden) in enumerate(build_tests(p.generator["family"], p.generator["seed"]))
-        ]
-        return p
-    # The problem's test cases in their fixed order (hidden ones too; each route decides what to show).
     p.test_cases = [Record(r) for r in db.fetch_all(
         """
         SELECT id, problem_id, position, input_data, expected_output, is_hidden
         FROM coding_test_cases
-        WHERE problem_id = %(id)s
+        WHERE problem_id = %(id)s AND (%(all)s OR NOT is_hidden)
         ORDER BY position
         """,
-        {"id": p.id},
+        {"id": p.id, "all": with_tests},
     )]
     return p
 
@@ -86,7 +81,7 @@ def _save_submission(db, user_id: int, p: Record, body: "CodeIn", kind: str, sta
     )
 
 
-# Judge0 available hai ya nahi.
+# Code runner available hai ya nahi.
 @router.get("/status")
 def status():
     return {
@@ -97,28 +92,24 @@ def status():
     }
 
 
-# User ka current set (50 generated problems) + curated "classic" problems + kaunsi solve/attempt ki.
+# User ka current set (25 authentic + 25 AI-generated) + poora bank ("library") + kaunsi solve/attempt ki.
 @router.get("/problems")
 def list_problems(db: DB, user: CurrentUser, set_number: Annotated[int | None, Query(ge=1, alias="set")] = None):
     current = problem_sets.ensure_current_set(db, user.id)
     shown_set = min(set_number or current, current)
     companies = {r["id"]: r for r in db.fetch_all("SELECT id, slug, name FROM companies")}
-    # Problems this user has tried (any run/submit) - shown as "Attempted" like LeetCode.
-    attempted = {r["problem_id"] for r in db.fetch_all(
-        "SELECT DISTINCT problem_id FROM coding_submissions WHERE user_id = %(user_id)s", {"user_id": user.id},
-    )}
-    submitted = {r["problem_id"] for r in db.fetch_all(
-        "SELECT DISTINCT problem_id FROM coding_submissions WHERE user_id = %(user_id)s AND kind = 'submit'",
-        {"user_id": user.id},
-    )}
-    # Problems this user has at least one accepted submission for.
-    solved = {r["problem_id"] for r in db.fetch_all(
+    states = db.fetch_all(
         """
-        SELECT problem_id FROM coding_submissions
-        WHERE user_id = %(user_id)s AND kind = 'submit' AND status = 'accepted'
+        SELECT problem_id,
+               bool_or(kind = 'submit') AS submitted,
+               bool_or(kind = 'submit' AND status = 'accepted') AS solved
+        FROM coding_submissions WHERE user_id = %(u)s GROUP BY problem_id
         """,
-        {"user_id": user.id},
-    )}
+        {"u": user.id},
+    )
+    attempted = {r["problem_id"] for r in states}
+    submitted = {r["problem_id"] for r in states if r["submitted"]}
+    solved = {r["problem_id"] for r in states if r["solved"]}
 
     def row(p: Record) -> dict:
         return {
@@ -126,7 +117,8 @@ def list_problems(db: DB, user: CurrentUser, set_number: Annotated[int | None, Q
             "title": p.title,
             "difficulty": p.difficulty,
             "topic": p.topic,
-            "source_type": p.source_type,
+            "origin": p.origin,
+            "source_name": p.source_name,
             "solved": p.id in solved,
             "attempted": p.id in attempted,
             "submitted": p.id in submitted,
@@ -134,35 +126,39 @@ def list_problems(db: DB, user: CurrentUser, set_number: Annotated[int | None, Q
                         if p.company_id in companies else None),
         }
 
+    columns = "p.id, p.slug, p.title, p.difficulty, p.topic, p.origin, p.source_name, p.company_id"
     in_set = [Record(r) for r in db.fetch_all(
-        """
-        SELECT p.id, p.slug, p.title, p.difficulty, p.topic, p.source_type, p.company_id
+        f"""
+        SELECT {columns}
         FROM coding_set_items AS i JOIN coding_problems AS p ON p.id = i.problem_id
         WHERE i.user_id = %(u)s AND i.set_number = %(n)s
         ORDER BY i.position
         """,
         {"u": user.id, "n": shown_set},
     )]
-    classics = [Record(r) for r in db.fetch_all(
-        """
-        SELECT id, slug, title, difficulty, topic, source_type, company_id
-        FROM coding_problems WHERE owner_user_id IS NULL ORDER BY id
+    library = [Record(r) for r in db.fetch_all(
+        f"""
+        SELECT {columns} FROM coding_problems AS p WHERE p.published
+        ORDER BY CASE p.difficulty WHEN 'easy' THEN 0 WHEN 'medium' THEN 1 ELSE 2 END, p.origin, p.title
         """
     )]
     return {
         "set_number": shown_set,
         "current_set": current,
-        "set_size": problem_sets.SET_SIZE,
+        "set_size": problem_sets.set_size(db, user.id, current) or problem_sets.SET_SIZE,
         "submitted_in_current_set": problem_sets.submitted_in_set(db, user.id, current),
         "problems": [row(p) for p in in_set],
-        "classics": [row(p) for p in classics],
+        "library": [row(p) for p in library],
     }
 
 
-# Problem detail - sirf visible tests, hidden tests ka sirf count.
+# Problem detail - sirf examples, hidden tests ka sirf count.
 @router.get("/problems/{slug}")
 def get_problem(slug: str, db: DB, user: CurrentUser):
-    p = _problem(db, slug, user)
+    p = _problem(db, slug, user, with_tests=False)
+    hidden = db.fetch_value(
+        "SELECT count(*) FROM coding_test_cases WHERE problem_id = %(id)s AND is_hidden", {"id": p.id},
+    )
     return {
         "slug": p.slug,
         "title": p.title,
@@ -172,16 +168,19 @@ def get_problem(slug: str, db: DB, user: CurrentUser):
         "constraints": p.constraints,
         "difficulty": p.difficulty,
         "topic": p.topic,
-        "source_type": p.source_type,
+        "tags": p.tags or [],
+        "origin": p.origin,
+        "source_name": p.source_name,
+        "source_url": p.source_url,
+        "hints": p.hints or [],  # shown one at a time behind "Show hint" (like LeetCode)
         "company": _company(db, p.company_id),
         "starter_code": p.starter_code,
         "time_limit_seconds": p.time_limit_seconds,
         "memory_limit_kb": p.memory_limit_kb,
-        "sample_tests": [
-            {"input": t.input_data, "expected_output": t.expected_output} for t in p.test_cases if not t.is_hidden
-        ],
-        "hidden_test_count": sum(1 for t in p.test_cases if t.is_hidden),
-        "generated": bool(p.generator),
+        "examples": p.examples or [],
+        "sample_tests": [{"input": t.input_data, "expected_output": t.expected_output} for t in p.test_cases],
+        "hidden_test_count": hidden,
+        "published": p.published,
     }
 
 
@@ -192,12 +191,15 @@ def _company(db, company_id: int | None) -> dict | None:
     return {"slug": row["slug"], "name": row["name"]} if row else None
 
 
+def _clip(text: str, limit: int = 4000) -> str:
+    return text if len(text) <= limit else text[:limit] + "\n... (long output: only the start is shown)"
+
+
 # Har test case sandbox (Wandbox/Judge0) pe chalao aur output compare karo.
-# Submit pehle fail hone wale test pe ruk jata hai (LeetCode jaisa).
-def _execute(p: Record, body: CodeIn, include_hidden: bool) -> tuple[str, int, int, list[dict]]:
-    cases = [t for t in p.test_cases if include_hidden or not t.is_hidden]
+# Submit pehle fail hone wale test pe ruk jata hai (LeetCode jaisa); Run saare cases chalata hai.
+def _execute(p: Record, body: CodeIn, cases: list[Record], stop: bool) -> tuple[str, int, int, list[dict]]:
     runs = judge0.run_many(body.language, body.source_code, [c.input_data for c in cases], p.time_limit_seconds,
-                           p.memory_limit_kb, stop=include_hidden, expected=[c.expected_output for c in cases])
+                           p.memory_limit_kb, stop=stop, expected=[c.expected_output for c in cases])
     results, passed, overall_status = [], 0, "accepted"
     for index, (case, r) in enumerate(zip(cases, runs)):
         if r is None:
@@ -207,58 +209,72 @@ def _execute(p: Record, body: CodeIn, include_hidden: bool) -> tuple[str, int, i
         passed += ok
         if not ok and overall_status == "accepted":
             overall_status = status
-        if case.is_hidden:
-            results.append({"case": index + 1, "hidden": True, "status": status, "time": r["time"]})
-        else:
-            results.append(
-                {
-                    "case": index + 1,
-                    "hidden": False,
-                    "status": status,
-                    "input": case.input_data,
-                    "expected_output": case.expected_output,
-                    "stdout": r["stdout"][:4000] + ("\n... (long output: only the start is shown)"
-                                                    if r.get("stdout_hash") else ""),
-                    "stderr": r["stderr"],
-                    "compile_output": r["compile_output"],
-                    "time": r["time"],
-                    "memory": r["memory"],
-                }
-            )
+        stdout = r["stdout"] + ("\n... (long output: only the start is shown)" if r.get("stdout_hash") else "")
+        item = {"case": index + 1, "hidden": case.is_hidden, "status": status, "time": r["time"],
+                "memory": r.get("memory")}
+        # Visible cases always show details. A FAILING hidden case is shown too when it is small (LeetCode does
+        # the same), so the user can debug it; big hidden inputs stay hidden.
+        reveal = not case.is_hidden or (
+            not ok and len(case.input_data) <= REVEAL_LIMIT and len(case.expected_output) <= REVEAL_LIMIT
+        )
+        if reveal:
+            item.update({"input": case.input_data, "expected_output": case.expected_output, "stdout": _clip(stdout),
+                         "stderr": _clip(r["stderr"] or "", 2000), "compile_output": r["compile_output"]})
+        elif not ok:
+            item.update({"stderr": _clip(r["stderr"] or "", 2000), "compile_output": r["compile_output"]})
+        results.append(item)
         # compile error: same for every test; submit stops at the first failing test
-        if r["status"] == "compilation_error" or (not ok and include_hidden):
+        if r["status"] == "compilation_error" or (not ok and stop):
             break
     return overall_status, passed, len(cases), results
 
 
-# Sirf sample tests ya custom input pe chalao.
+# Examples ya user ke apne test cases pe chalao. Apne case ka expected output reference solution deta hai.
 @router.post("/problems/{slug}/run")
 def run_code(slug: str, body: CodeIn, db: DB, user: CurrentUser):
-    """Runs sample tests (or custom input). Not counted as a submission attempt for scoring."""
-    p = _problem(db, slug, user)
-    if body.custom_input is not None:
-        r = judge0.run(body.language, body.source_code, body.custom_input, p.time_limit_seconds, p.memory_limit_kb)
-        return {"status": r["status"], "custom": True, **{k: r[k] for k in ("stdout", "stderr", "compile_output", "time", "memory")}}
-    status, passed, total, results = _execute(p, body, include_hidden=False)
+    """Runs the examples, or the user's own test cases (validated against the input format and constraints)."""
+    p = _problem(db, slug, user, with_tests=False)
+    if body.custom_inputs:
+        bank = REGISTRY.get(p.slug)
+        cases, invalid = [], []
+        for i, raw in enumerate(body.custom_inputs):
+            if bank is None:
+                raise not_found("Reference solution")
+            try:
+                inp, exp = expected_for(bank, raw)
+            except BadInput as exc:
+                invalid.append({"case": i + 1, "message": str(exc)})
+                continue
+            cases.append(Record({"input_data": inp, "expected_output": exp, "is_hidden": False}))
+        if invalid:
+            return {"status": "invalid_input", "passed": 0, "total": len(body.custom_inputs), "results": [],
+                    "invalid": invalid}
+    else:
+        cases = p.test_cases
+    status, passed, total, results = _execute(p, body, cases, stop=False)
     _save_submission(db, user.id, p, body, "run", status, passed, total, results)
     db.commit()
     return {"status": status, "passed": passed, "total": total, "results": results}
 
 
-# Saare tests (hidden bhi) pe chalao. Hidden ka sirf pass/fail dikhega.
+# Saare tests (hidden bhi) pe chalao, pehle fail pe ruko.
 @router.post("/problems/{slug}/submit")
 def submit_code(slug: str, body: CodeIn, db: DB, user: CurrentUser):
     p = _problem(db, slug, user)
-    status, passed, total, results = _execute(p, body, include_hidden=True)
+    status, passed, total, results = _execute(p, body, p.test_cases, stop=True)
     submission_id = _save_submission(db, user.id, p, body, "submit", status, passed, total, results)
     db.commit()
-    return {"id": submission_id, "status": status, "passed": passed, "total": total, "results": results}
+    times = [float(r["time"]) for r in results if r.get("time") not in (None, "")]
+    return {"id": submission_id, "status": status, "passed": passed, "total": total, "results": results,
+            "max_time": max(times) if times else None}
+
+
 
 
 # User ki purani submissions.
 @router.get("/problems/{slug}/submissions")
 def submissions(slug: str, db: DB, user: CurrentUser):
-    p = _problem(db, slug, user)
+    p = _problem(db, slug, user, with_tests=False)
     rows = [Record(r) for r in db.fetch_all(
         """
         SELECT id, kind, language, status, passed, total, created_at, source_code
@@ -313,7 +329,7 @@ def _estimate_complexity(code: str, language: str) -> dict:
 @router.post("/problems/{slug}/feedback", dependencies=[Depends(ai_rate_limit)])
 def code_feedback(slug: str, body: CodeIn, db: DB, user: CurrentUser):
     """Hint + complexity feedback. Never reveals hidden tests."""
-    p = _problem(db, slug, user)
+    p = _problem(db, slug, user, with_tests=False)
     complexity = _estimate_complexity(body.source_code, body.language)
     interviewer = get_interviewer()
     hint, generated_by = None, "rule-based"
@@ -333,10 +349,7 @@ def code_feedback(slug: str, body: CodeIn, db: DB, user: CurrentUser):
         except nvidia.ProviderError:
             hint = None
     if hint is None:
-        hint = {
-            "Strings": "Think about splitting the input and iterating once; watch for extra spaces and empty input.",
-            "Arrays": "Track the values you need in a single pass instead of sorting; handle duplicates carefully.",
-            "Stacks": "Push opening brackets and check each closing bracket against the top of the stack.",
-            "Math": "A Sieve of Eratosthenes handles large N much faster than testing each number separately.",
-        }.get(p.topic, "Start with a brute-force solution, check it on the samples, then optimise.")
+        # The problem's own hints (written with the problem), one more per click on the frontend.
+        hint = "\n".join(f"- {h}" for h in (p.hints or [])) or \
+            "Start with a brute-force solution, check it on the examples, then optimise."
     return {"hint": hint, "complexity": complexity, "generated_by": generated_by, "disclaimer": DISCLAIMER}

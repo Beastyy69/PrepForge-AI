@@ -513,15 +513,40 @@ TEMPLATES = [
     },
 ]
 
-_PY = "import sys\n\ndef main():\n    data = sys.stdin.read()\n    # TODO: write your solution\n\nmain()\n"
-_C = "#include <stdio.h>\n\nint main(void) {\n    /* TODO: write your solution */\n    return 0;\n}\n"
-_CPP = "#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n    // TODO: write your solution\n    return 0;\n}\n"
+_PY = (
+    "import sys\n\n\n"
+    "def main():\n"
+    "    data = sys.stdin.read().split()  # all tokens (use sys.stdin.read().split('\\n') for whole lines)\n"
+    "    # Example: n = int(data[0]); a = list(map(int, data[1:1 + n]))\n"
+    "    # TODO: write your solution and print the answer\n\n\n"
+    "main()\n"
+)
+_C = (
+    "#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\n"
+    "int main(void) {\n"
+    "    /* Example: int n; scanf(\"%d\", &n); */\n"
+    "    /* TODO: write your solution and print the answer */\n"
+    "    return 0;\n}\n"
+)
+_CPP = (
+    "#include <bits/stdc++.h>\nusing namespace std;\n\n"
+    "int main() {\n"
+    "    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n"
+    "    // Example: int n; cin >> n; vector<long long> a(n); for (auto& x : a) cin >> x;\n"
+    "    // TODO: write your solution and print the answer\n"
+    "    return 0;\n}\n"
+)
 _JAVA = (
-    "import java.util.*;\n\npublic class Main {\n    public static void main(String[] args) {\n"
-    "        Scanner sc = new Scanner(System.in);\n        // TODO: write your solution\n    }\n}\n"
+    "import java.io.*;\nimport java.util.*;\n\n"
+    "public class Main {\n"
+    "    public static void main(String[] args) throws IOException {\n"
+    "        BufferedReader br = new BufferedReader(new InputStreamReader(System.in));\n"
+    "        // Example: int n = Integer.parseInt(br.readLine().trim());\n"
+    "        //          StringTokenizer st = new StringTokenizer(br.readLine());\n"
+    "        // TODO: write your solution and print the answer\n"
+    "    }\n}\n"
 )
 # Har language ka starting code.
 STARTER = {"python": _PY, "c": _C, "cpp": _CPP, "java": _JAVA}
 
-# Coding problems (starter + company-style) ab app/seed/coding_problems.json me hain,
-# jo backend/scripts/build_coding_problems.py banata hai (har problem me 100+ hidden tests).
+# Coding problems ab app/coding_bank me hain (50 authentic + 50 AI-generated, sab solver-verified).

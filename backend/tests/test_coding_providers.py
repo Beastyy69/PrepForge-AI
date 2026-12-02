@@ -5,7 +5,7 @@ import httpx
 
 from app.core.config import settings
 from app.providers import judge0
-from app.seed.coding_data import COMPANY_CODING_PROBLEMS
+from app.coding_bank import REGISTRY, build_tests
 from prepforge_ai.providers import stt
 
 
@@ -81,45 +81,29 @@ def test_submit_stops_at_first_failure(client, candidate, monkeypatch):
 
     monkeypatch.setattr(judge0, "available", lambda: True)
     monkeypatch.setattr(judge0, "run", fake_run)
-    r = client.post("/coding/problems/count-vowels/submit", json={"language": "python", "source_code": "x"},
+    r = client.post("/coding/problems/missing-number/submit", json={"language": "python", "source_code": "x"},
                     headers=candidate).json()
-    assert r["status"] == "wrong_answer" and r["passed"] == 0 and r["total"] == 102
+    assert r["status"] == "wrong_answer" and r["passed"] == 0 and r["total"] == 106
     assert len(calls) <= 3 and len(r["results"]) == 1  # one parallel batch at most, report stops at test 1
 
 
 def test_problem_list_has_company_and_attempted(client, candidate):
-    rows = client.get("/coding/problems", headers=candidate).json()["classics"]
-    assert len(rows) >= 40
-    tcs = next(p for p in rows if p["slug"] == "move-zeros-to-end")
+    rows = client.get("/coding/problems", headers=candidate).json()["library"]
+    assert len(rows) == 100
+    tcs = next(p for p in rows if p["slug"] == "move-zeroes")
     assert tcs["company"] == {"slug": "tcs", "name": "TCS"} and tcs["attempted"] is False
-    detail = client.get("/coding/problems/move-zeros-to-end", headers=candidate).json()
-    assert detail["company"]["name"] == "TCS" and len(detail["sample_tests"]) == 2
+    assert tcs["origin"] == "authentic" and tcs["source_name"].startswith("LeetCode 283")
+    detail = client.get("/coding/problems/move-zeroes", headers=candidate).json()
+    assert detail["company"]["name"] == "TCS" and len(detail["sample_tests"]) == 5
 
 
-def test_company_problem_data_is_well_formed():
-    slugs = set()
-    for p in COMPANY_CODING_PROBLEMS:
-        assert p["slug"] not in slugs
-        slugs.add(p["slug"])
-        assert p["difficulty"] in {"easy", "medium", "hard"}
-        visible = [t for t in p["tests"] if not t[2]]
-        hidden = [t for t in p["tests"] if t[2]]
-        # Every problem needs 100+ hidden tests; Tower of Hanoi (n = 1..12) tests every possible input instead.
-        min_hidden = 10 if p["slug"] == "tower-of-hanoi-moves" else 100
-        assert len(visible) >= 2 and len(hidden) >= min_hidden, (p["slug"], len(hidden))
-        assert len({t[0] for t in p["tests"]}) == len(p["tests"]), f"{p['slug']}: duplicate test input"
-        assert all(out.strip() for _, out, _ in p["tests"]), p["slug"]
-    assert {"reverse-words", "count-primes", "move-zeros-to-end"} <= slugs
-
-
-
-
-def test_seeded_database_has_every_json_test(db):
-    # seed_all refreshes test cases of problems that were seeded before more tests were added
-    for p in COMPANY_CODING_PROBLEMS:
+def test_seeded_database_matches_the_bank(db):
+    # seed_all keeps coding_problems / coding_test_cases in sync with app/coding_bank
+    assert db.fetch_value("SELECT count(*) FROM coding_problems") == len(REGISTRY)
+    for slug in ("two-sum", "mall-parking-fee", "regular-expression-matching"):
         count = db.fetch_value(
             "SELECT count(*) FROM coding_test_cases t JOIN coding_problems c ON c.id = t.problem_id "
             "WHERE c.slug = %(slug)s",
-            {"slug": p["slug"]},
+            {"slug": slug},
         )
-        assert count == len(p["tests"]), p["slug"]
+        assert count == len(build_tests(REGISTRY[slug])), slug

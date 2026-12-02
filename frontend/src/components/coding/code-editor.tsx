@@ -19,12 +19,15 @@ export function CodeEditor({
   onChange,
   plain,
   height = "420px",
+  bare = false,
 }: {
   language: string;
   value: string;
   onChange: (v: string) => void;
   plain: boolean;
   height?: string;
+  /** No border/rounding: the parent panel provides the frame. */
+  bare?: boolean;
 }) {
   const dark = useSyncExternalStore(subscribe, () => window.matchMedia("(prefers-color-scheme: dark)").matches, () => false);
   if (plain) {
@@ -47,12 +50,12 @@ export function CodeEditor({
           else if (e.key !== "Tab") delete e.currentTarget.dataset.escape;
         }}
         style={{ height }}
-        className="w-full rounded-md border border-border bg-surface p-3 font-mono text-sm"
+        className={bare ? "w-full resize-none bg-surface p-3 font-mono text-sm focus:outline-none" : "w-full rounded-md border border-border bg-surface p-3 font-mono text-sm"}
       />
     );
   }
   return (
-    <div className="overflow-hidden rounded-md border border-border">
+    <div className={bare ? "h-full overflow-hidden" : "overflow-hidden rounded-md border border-border"}>
       <MonacoLocal language={language} value={value} onChange={onChange} dark={dark} height={height} />
     </div>
   );

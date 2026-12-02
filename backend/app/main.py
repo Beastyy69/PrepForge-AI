@@ -13,6 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.routes import (
     admin,
+    admin_generators,
     analytics,
     assessments,
     auth,
@@ -82,7 +83,7 @@ add_request_logging(app)
 register_error_handlers(app)
 
 # Har feature ka router app me jodo - tabhi uske URLs kaam karte hain.
-for module in (auth, admin, companies, questions, practice, reports, assessments, interviews, resumes, coding, analytics, retrieval, generation, question_pool):
+for module in (auth, admin, admin_generators, companies, questions, practice, reports, assessments, interviews, resumes, coding, analytics, retrieval, generation, question_pool):
     app.include_router(module.router)
 
 

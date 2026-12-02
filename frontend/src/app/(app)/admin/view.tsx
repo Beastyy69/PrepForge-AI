@@ -3,8 +3,9 @@
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { CompaniesPanel } from "@/components/admin/companies-panel";
-import { GeneratorPanel } from "@/components/admin/generator-panel";
+import { GeneratorHub } from "@/components/admin/generator-hub";
 import { OverviewPanel } from "@/components/admin/overview-panel";
+import { InterviewBankPanel } from "@/components/admin/interview-bank-panel";
 import { PoolPanel } from "@/components/admin/pool-panel";
 import { QuestionsPanel } from "@/components/admin/questions-panel";
 import { ReportsPanel } from "@/components/admin/reports-panel";
@@ -17,6 +18,7 @@ import { cn } from "@/lib/utils";
 const TABS = [
   { id: "overview", label: "Overview" },
   { id: "pool", label: "Question pool" },
+  { id: "interview-bank", label: "Interview bank" },
   { id: "questions", label: "Questions" },
   { id: "reports", label: "Reports" },
   { id: "generator", label: "Generator" },
@@ -69,9 +71,10 @@ export default function AdminPage() {
       </nav>
       {tab === "overview" && <OverviewPanel onOpen={open} />}
       {tab === "pool" && <PoolPanel />}
+      {tab === "interview-bank" && <InterviewBankPanel />}
       {tab === "questions" && <QuestionsPanel />}
       {tab === "reports" && <div className="grid grid-cols-1 gap-4 lg:grid-cols-3 *:min-w-0"><ReportsPanel /></div>}
-      {tab === "generator" && <div className="grid grid-cols-1 gap-4 lg:grid-cols-3 *:min-w-0"><GeneratorPanel /></div>}
+      {tab === "generator" && <GeneratorHub />}
       {tab === "companies" && <CompaniesPanel />}
       {tab === "users" && <UsersPanel />}
       {tab === "tools" && <ToolsPanel />}

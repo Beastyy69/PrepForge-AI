@@ -90,30 +90,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     <div className="min-h-screen lg:flex">
       <header className="flex items-center justify-between border-b border-border bg-surface px-4 py-3 lg:hidden">
         <Link href="/dashboard" aria-label="PrepForge AI dashboard"><Logo markClassName="h-7 w-7" /></Link>
-        <Button variant="ghost" size="sm" aria-expanded={open} aria-controls="mobile-nav" onClick={() => setOpen(!open)}>
-          {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-          <span className="sr-only">Menu</span>
-        </Button>
-      </header>
-      {open && (
-        <nav id="mobile-nav" aria-label="Main" className="border-b border-border bg-surface p-3 lg:hidden">
-          {links}
-        </nav>
-      )}
-      <aside className="hidden w-60 shrink-0 flex-col border-r border-border bg-surface p-4 lg:flex">
-        <Link href="/dashboard" className="mb-6 px-2 text-lg"><Logo /></Link>
-        <nav aria-label="Main" className="flex-1">{links}</nav>
-        <div className="border-t border-border pt-4">
-          <p className="truncate px-3 text-sm font-medium">{user?.full_name}</p>
-          <p className="truncate px-3 text-xs text-muted">{user?.email}</p>
-          <BackendStatus compact className="mt-2" />
-          <div className="mt-2">
-            <NotificationsBell />
-          </div>
+        <div className="flex items-center gap-1">
           <Button
             variant="ghost"
             size="sm"
-            className="mt-2 w-full justify-start"
+            className="text-danger"
             onClick={async () => {
               await logout();
               router.push("/login");
@@ -121,7 +102,46 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           >
             <LogOut className="h-4 w-4" aria-hidden /> Log out
           </Button>
+          <Button variant="ghost" size="sm" aria-expanded={open} aria-controls="mobile-nav" onClick={() => setOpen(!open)}>
+            {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+            <span className="sr-only">Menu</span>
+          </Button>
         </div>
+      </header>
+      {open && (
+        <nav id="mobile-nav" aria-label="Main" className="border-b border-border bg-surface p-3 lg:hidden">
+          {links}
+        </nav>
+      )}
+      {/* Sidebar stays in view (sticky, full screen height); account + Log out sit at the TOP so they are always
+          visible, and only the page links scroll if the screen is short. */}
+      <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col border-r border-border bg-surface p-4 lg:flex">
+        <Link href="/dashboard" className="mb-4 px-2 text-lg"><Logo /></Link>
+        <div className="mb-4 rounded-lg border border-border bg-surface-muted/50 p-2">
+          <div className="flex items-center gap-2">
+            <div className="min-w-0 flex-1">
+              <p className="truncate px-1 text-sm font-medium">{user?.full_name}</p>
+              <p className="truncate px-1 text-xs text-muted">{user?.email}</p>
+            </div>
+            <Button
+              variant="ghost"
+              size="sm"
+              title="Log out"
+              className="shrink-0 text-danger"
+              onClick={async () => {
+                await logout();
+                router.push("/login");
+              }}
+            >
+              <LogOut className="h-4 w-4" aria-hidden /> Log out
+            </Button>
+          </div>
+          <div className="mt-1 flex items-center justify-between gap-1">
+            <NotificationsBell />
+          </div>
+          <BackendStatus compact className="mt-1" />
+        </div>
+        <nav aria-label="Main" className="no-scrollbar min-h-0 flex-1 overflow-y-auto">{links}</nav>
       </aside>
       <main id="main" className="min-w-0 flex-1 px-4 py-6 sm:px-8">
         {/* Page badalne pe halka fade + upar aana (professional, 250ms) */}

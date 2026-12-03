@@ -245,3 +245,8 @@ html {
   from { transform: translateX(-24px); opacity: 0; }
   to { transform: none; opacity: 1; }
 }
+
+/* Intro preloader plays once per session; the head script sets data-preloaded on later loads. */
+html[data-preloaded] #pf-preloader {
+  display: none;
+}

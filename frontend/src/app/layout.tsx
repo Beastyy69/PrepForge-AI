@@ -2,32 +2,32 @@ import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { BackendKeepAlive } from "@/components/layout/backend-status";
 import { MotionProvider } from "@/components/motion/motion-provider";
+import { Preloader } from "@/components/motion/preloader";
 import { ToastProvider } from "@/components/ui/toast";
 import { AuthProvider } from "@/lib/auth";
-import { SessionProvider } from "@/lib/session";
 import { THEME_SCRIPT } from "@/lib/theme-script";
 import "./globals.css";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
 
-const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "https://prepforge.ai";
+const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
-  title: { default: "PrepForge AI — AI-powered exam preparation", template: "%s | PrepForge AI" },
+  title: { default: "PrepForge AI — placement and interview practice", template: "%s | PrepForge AI" },
   description:
-    "PrepForge AI builds your study plan, generates practice questions, runs timed mock tests and pinpoints weak topics so you prepare for JEE, NEET, CAT, GATE, UPSC and placement exams with less guesswork.",
+    "PrepForge AI is a free, open-source placement and interview practice platform built as a portfolio project: company-style question banks, timed aptitude tests, coding practice, AI mock interviews and progress analytics.",
   applicationName: "PrepForge AI",
-  keywords: ["exam preparation", "AI tutor", "mock tests", "JEE", "NEET", "CAT", "GATE", "UPSC", "study planner", "question bank"],
+  keywords: ["placement preparation", "interview practice", "aptitude test", "coding practice", "AI mock interview", "resume review", "campus placement"],
   openGraph: {
     type: "website",
     siteName: "PrepForge AI",
-    title: "PrepForge AI — AI-powered exam preparation",
-    description: "Personal study plans, AI practice, timed mocks and analytics that show exactly what to study next.",
+    title: "PrepForge AI — placement and interview practice",
+    description: "Company-style aptitude tests, coding practice and AI mock interviews with follow-up questions.",
     images: [{ url: "/brand/stacked-primary.png", width: 857, height: 515, alt: "PrepForge AI" }],
   },
-  twitter: { card: "summary_large_image", title: "PrepForge AI", description: "AI-powered exam preparation." },
+  twitter: { card: "summary_large_image", title: "PrepForge AI", description: "Free, open-source placement and interview practice platform — a portfolio project." },
 };
 
 export const viewport: Viewport = {
@@ -50,10 +50,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         </a>
         <BackendKeepAlive />
         <MotionProvider>
+          <Preloader />
           <AuthProvider>
-            <SessionProvider>
-              <ToastProvider>{children}</ToastProvider>
-            </SessionProvider>
+            <ToastProvider>{children}</ToastProvider>
           </AuthProvider>
         </MotionProvider>
       </body>

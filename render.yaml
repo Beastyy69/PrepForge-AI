@@ -41,10 +41,10 @@ services:
         generateValue: true
       - key: AUTH_COOKIE_SECURE
         value: "true"
-      # JSON list with your web URL, e.g. ["https://prepforge-web.onrender.com"]
+      # JSON list with your web URL, e.g. ["https://prepforge-1qal.onrender.com"]
       - key: CORS_ORIGINS
         sync: false
-      # Forgot password: the reset link points here, e.g. https://prepforge-web.onrender.com
+      # Forgot password: the reset link points here, e.g. https://prepforge-1qal.onrender.com
       - key: FRONTEND_URL
         sync: false
       # Reset emails. Brevo's HTTP API works on the free plan (SMTP ports are blocked).
@@ -102,4 +102,4 @@ services:
       # (or in the dashboard: prepforge-web -> Redirects/Rewrites).
       - type: rewrite
         source: /api/*
-        destination: https://prepforge-api.onrender.com/*
+        destination: https://prepforge-api-156p.onrender.com/*

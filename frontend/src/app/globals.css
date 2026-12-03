@@ -1,49 +1,84 @@
 @import "tailwindcss";
 
-/* Design tokens. Light by default, dark via prefers-color-scheme. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/* PrepForge AI design tokens.
+   Brand colours are sampled from the supplied logo files (public/brand):
+   blue #3559F5, lime #C9F65B, black #101116, white #F8F9FC.
+   Theme: light by default, dark via the OS or an explicit data-theme on <html> (set from Settings). */
 :root {
-  --background: #f7f8fa;
+  --brand-blue: #3559f5;
+  --brand-lime: #c9f65b;
+  --brand-black: #101116;
+  --brand-white: #f8f9fc;
+  --navy-950: #07080d;
+  --navy-900: #0c0e16;
+  --navy-850: #11141e;
+  --navy-800: #171b28;
+
+  --background: #f6f7fb;
   --surface: #ffffff;
-  --surface-muted: #f1f3f6;
-  --foreground: #14171f;
-  --muted: #5b6270;
-  --border: #dfe3ea;
-  /* Classic navy accent (no neon) */
-  --primary: #1f3b73;
-  --primary-hover: #182f5c;
+  --surface-muted: #f1f3f8;
+  --surface-raised: #ffffff;
+  --foreground: #101116;
+  --muted: #5a6072;
+  --border: #e4e7ef;
+  --border-strong: #cfd4e0;
+  --primary: #3559f5;
+  --primary-hover: #2546dc;
   --primary-foreground: #ffffff;
-  --primary-soft: #e7ecf5;
-  --success: #17804a;
-  --success-soft: #e3f5eb;
+  --primary-soft: #ecf0fe;
+  --accent: #c9f65b;
+  --accent-foreground: #101116;
+  --accent-soft: #f2fcd9;
+  --success: #12805c;
+  --success-soft: #e3f6ee;
   --warning: #a35c00;
   --warning-soft: #fff3df;
-  --danger: #c0352b;
+  --danger: #c8372d;
   --danger-soft: #fdeceb;
-  --ring: #4a6597;
+  --ring: #3559f5;
+  /* Categorical series, validated for CVD separation (dataviz validator): blue, amber, teal. */
+  --chart-1: #3559f5;
+  --chart-2: #d97706;
+  --chart-3: #0e9384;
+  --chart-muted: #a4abbb;
+  --chart-grid: #e8ebf2;
+  --shadow-card: 0 1px 2px rgb(16 17 22 / 0.04), 0 1px 1px rgb(16 17 22 / 0.02);
+  --shadow-pop: 0 12px 32px -8px rgb(16 17 22 / 0.18), 0 2px 6px rgb(16 17 22 / 0.06);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    color-scheme: dark; /* native scrollbars/inputs render dark, not white */
-    --background: #0e1116;
-    --surface: #161a22;
-    --surface-muted: #1d222c;
-    --foreground: #e8ebf1;
-    --muted: #9aa3b2;
-    --border: #2a303c;
-    /* Muted steel blue in dark mode (readable, not neon) */
-    --primary: #9fb1d3;
-    --primary-hover: #b6c4de;
-    --primary-foreground: #0e1116;
-    --primary-soft: #1d2638;
-    --success: #4cc685;
-    --success-soft: #15301f;
-    --warning: #f0a944;
-    --warning-soft: #352712;
-    --danger: #f07167;
-    --danger-soft: #3a1a18;
-    --ring: #9fb1d3;
-  }
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --background: #0a0b10;
+  --surface: #11131a;
+  --surface-muted: #181b24;
+  --surface-raised: #161922;
+  --foreground: #f8f9fc;
+  --muted: #9aa1b4;
+  --border: #242836;
+  --border-strong: #323849;
+  --primary: #5675f7;
+  --primary-hover: #6f8af9;
+  --primary-foreground: #ffffff;
+  --primary-soft: #161f42;
+  --accent: #c9f65b;
+  --accent-foreground: #101116;
+  --accent-soft: #232c12;
+  --success: #4fd1a1;
+  --success-soft: #0f2a21;
+  --warning: #f0a944;
+  --warning-soft: #352712;
+  --danger: #f2766c;
+  --danger-soft: #3a1a18;
+  --ring: #7d94fa;
+  --chart-1: #6f8bf9;
+  --chart-2: #d4862a;
+  --chart-3: #2fb5a3;
+  --chart-muted: #5b6275;
+  --chart-grid: #1f2330;
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.3);
+  --shadow-pop: 0 16px 40px -8px rgb(0 0 0 / 0.6), 0 2px 6px rgb(0 0 0 / 0.3);
 }
 
 @theme inline {
@@ -64,6 +99,21 @@
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);
   --color-ring: var(--ring);
+  --color-surface-raised: var(--surface-raised);
+  --color-border-strong: var(--border-strong);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent-soft: var(--accent-soft);
+  --color-brand-blue: var(--brand-blue);
+  --color-brand-lime: var(--brand-lime);
+  --color-brand-black: var(--brand-black);
+  --color-brand-white: var(--brand-white);
+  --color-navy-950: var(--navy-950);
+  --color-navy-900: var(--navy-900);
+  --color-navy-850: var(--navy-850);
+  --color-navy-800: var(--navy-800);
+  --shadow-card: var(--shadow-card);
+  --shadow-pop: var(--shadow-pop);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
@@ -133,4 +183,65 @@ html {
 }
 .no-scrollbar::-webkit-scrollbar {
   display: none;
+}
+
+/* Dark marketing sections: subtle blue grid + glow, no neon. */
+.bg-grid-dark {
+  background-image:
+    linear-gradient(to right, rgb(255 255 255 / 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(255 255 255 / 0.045) 1px, transparent 1px);
+  background-size: 56px 56px;
+}
+.bg-grid-light {
+  background-image:
+    linear-gradient(to right, rgb(16 17 22 / 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(16 17 22 / 0.045) 1px, transparent 1px);
+  background-size: 48px 48px;
+}
+.mask-fade-b {
+  mask-image: linear-gradient(to bottom, black 55%, transparent);
+}
+.mask-radial {
+  mask-image: radial-gradient(ellipse at center, black 30%, transparent 75%);
+}
+
+/* Thin, quiet scrollbars inside app panels. */
+.scroll-thin {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+/* Tooltip / popover entrance */
+.pop-in {
+  animation: pop-in 0.14s ease-out both;
+}
+@keyframes pop-in {
+  from { opacity: 0; transform: translateY(3px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+.slide-in-right {
+  animation: slide-in-right 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes slide-in-right {
+  from { transform: translateX(24px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+.overlay-in {
+  animation: overlay-in 0.18s ease-out both;
+}
+@keyframes overlay-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* Tabular numbers for scores, timers and money */
+.tnum {
+  font-variant-numeric: tabular-nums;
+}
+.slide-in-left {
+  animation: slide-in-left 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes slide-in-left {
+  from { transform: translateX(-24px); opacity: 0; }
+  to { transform: none; opacity: 1; }
 }

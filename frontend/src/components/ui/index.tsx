@@ -7,16 +7,19 @@ import * as React from "react";
 import { cn } from "@/lib/utils";
 
 export const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 rounded-md text-sm font-medium whitespace-nowrap transition-[background-color,border-color,color,opacity,transform,box-shadow] duration-150 ease-out active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50",
+  "inline-flex items-center justify-center gap-2 rounded-lg text-sm font-medium whitespace-nowrap transition-[background-color,border-color,color,opacity,transform,box-shadow] duration-150 ease-out active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50 [&_svg]:shrink-0",
   {
     variants: {
       variant: {
-        primary: "bg-primary text-primary-foreground shadow-sm hover:bg-primary-hover hover:shadow",
-        secondary: "border border-border bg-surface text-foreground hover:border-primary/40 hover:bg-surface-muted",
+        primary: "bg-primary text-primary-foreground shadow-[0_1px_2px_rgb(16_17_22/0.12),inset_0_1px_0_rgb(255_255_255/0.12)] hover:bg-primary-hover",
+        secondary: "border border-border bg-surface text-foreground shadow-card hover:border-border-strong hover:bg-surface-muted",
         ghost: "text-foreground hover:bg-surface-muted",
         danger: "bg-danger text-white hover:opacity-90",
+        accent: "bg-accent text-accent-foreground hover:brightness-95",
+        "outline-dark": "border border-white/15 bg-white/5 text-white hover:bg-white/10",
+        "light": "bg-white text-brand-black hover:bg-white/90",
       },
-      size: { sm: "h-8 px-3", md: "h-10 px-4", lg: "h-11 px-6 text-base" },
+      size: { xs: "h-7 rounded-md px-2 text-xs", sm: "h-8 px-3", md: "h-10 px-4", lg: "h-12 px-6 text-[15px]", icon: "h-9 w-9 p-0", "icon-sm": "h-8 w-8 p-0" },
     },
     defaultVariants: { variant: "primary", size: "md" },
   },
@@ -40,9 +43,11 @@ export function LinkButton({
   variant,
   size,
   children,
-}: { href: string; className?: string; children: React.ReactNode } & VariantProps<typeof buttonVariants>) {
+  ...rest
+}: { href: string; className?: string; children: React.ReactNode } & VariantProps<typeof buttonVariants> &
+  Omit<React.AnchorHTMLAttributes<HTMLAnchorElement>, "href" | "className">) {
   return (
-    <Link href={href} className={cn(buttonVariants({ variant, size }), className)}>
+    <Link href={href} className={cn(buttonVariants({ variant, size }), className)} {...rest}>
       {children}
     </Link>
   );
@@ -51,7 +56,7 @@ export function LinkButton({
 export function Card({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
-      className={cn("rounded-xl border border-border bg-surface p-5 shadow-[0_1px_2px_rgb(0_0_0/0.04)] transition-[border-color,box-shadow] duration-200", className)}
+      className={cn("rounded-2xl border border-border bg-surface p-5 shadow-card transition-[border-color,box-shadow] duration-200", className)}
       {...props}
     />
   );
@@ -69,6 +74,8 @@ const badgeVariants = cva("inline-flex items-center rounded-full px-2 py-0.5 tex
       success: "bg-success-soft text-success",
       warning: "bg-warning-soft text-warning",
       danger: "bg-danger-soft text-danger",
+      accent: "bg-accent-soft text-[#4d6b0a] dark:text-accent",
+      outline: "border border-border text-muted",
     },
   },
   defaultVariants: { tone: "neutral" },
@@ -83,7 +90,7 @@ export function Badge({
 }
 
 const fieldClass =
-  "w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground placeholder:text-muted transition-[border-color,box-shadow] duration-150 hover:border-primary/40 focus:border-primary focus:ring-2 focus:ring-primary/20 focus:outline-none disabled:opacity-60";
+  "w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-foreground placeholder:text-muted transition-[border-color,box-shadow] duration-150 hover:border-primary/40 focus:border-primary focus:ring-2 focus:ring-primary/20 focus:outline-none disabled:opacity-60";
 
 export const Input = React.forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTMLInputElement>>(
   function Input({ className, ...props }, ref) {
@@ -166,23 +173,52 @@ export function Skeleton({ className }: { className?: string }) {
   return <div aria-hidden className={cn("skeleton rounded-md", className)} />;
 }
 
-export function EmptyState({ title, children }: { title: string; children?: React.ReactNode }) {
+export function EmptyState({
+  title,
+  children,
+  icon: Icon,
+  action,
+  className,
+}: {
+  title: string;
+  children?: React.ReactNode;
+  icon?: React.ComponentType<{ className?: string }>;
+  action?: React.ReactNode;
+  className?: string;
+}) {
   return (
-    <div className="fade-in rounded-xl border border-dashed border-border p-8 text-center">
+    <div className={cn("fade-in flex flex-col items-center rounded-2xl border border-dashed border-border px-6 py-10 text-center", className)}>
+      {Icon && (
+        <span className="mb-3 grid h-11 w-11 place-items-center rounded-xl bg-primary-soft text-primary">
+          <Icon className="h-5 w-5" />
+        </span>
+      )}
       <p className="font-medium">{title}</p>
-      {children && <div className="mt-2 text-sm text-muted">{children}</div>}
+      {children && <div className="mt-1.5 max-w-sm text-sm text-muted">{children}</div>}
+      {action && <div className="mt-4">{action}</div>}
     </div>
   );
 }
 
-export function PageHeader({ title, description, actions }: { title: string; description?: string; actions?: React.ReactNode }) {
+export function PageHeader({
+  title,
+  description,
+  actions,
+  eyebrow,
+}: {
+  title: string;
+  description?: React.ReactNode;
+  actions?: React.ReactNode;
+  eyebrow?: string;
+}) {
   return (
-    <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-        {description && <p className="mt-1 max-w-2xl text-sm text-muted">{description}</p>}
+    <div className="mb-6 flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+      <div className="min-w-0">
+        {eyebrow && <p className="mb-1 text-xs font-semibold uppercase tracking-[0.12em] text-primary">{eyebrow}</p>}
+        <h1 className="text-2xl font-semibold tracking-tight text-balance sm:text-[28px]">{title}</h1>
+        {description && <p className="mt-1.5 max-w-2xl text-sm text-muted">{description}</p>}
       </div>
-      {actions && <div className="flex gap-2">{actions}</div>}
+      {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
     </div>
   );
 }
@@ -212,3 +248,10 @@ export function LoadState({ loading, error, onRetry }: { loading: boolean; error
     );
   return null;
 }
+
+export * from "./overlay";
+export * from "./controls";
+export * from "./menu";
+export * from "./tabs";
+export * from "./tooltip";
+export { useToast } from "./toast";

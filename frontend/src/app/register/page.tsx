@@ -1,8 +1,14 @@
 import type { Metadata } from "next";
-import { AuthForm } from "@/components/auth/auth-form";
+import { Suspense } from "react";
+import { AuthPage } from "@/components/auth/auth-page";
 
-export const metadata: Metadata = { title: "Register" };
+// Kept for old links; /signup is the canonical sign-up page.
+export const metadata: Metadata = { title: "Sign up", alternates: { canonical: "/signup" }, robots: { index: false } };
 
 export default function RegisterPage() {
-  return <AuthForm mode="register" />;
+  return (
+    <Suspense>
+      <AuthPage mode="signup" />
+    </Suspense>
+  );
 }

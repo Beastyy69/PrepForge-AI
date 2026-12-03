@@ -1,8 +1,13 @@
 import type { Metadata } from "next";
-import { AuthForm } from "@/components/auth/auth-form";
+import { Suspense } from "react";
+import { AuthPage } from "@/components/auth/auth-page";
 
-export const metadata: Metadata = { title: "Log in" };
+export const metadata: Metadata = { title: "Log in", description: "Log in to PrepForge AI to continue your exam preparation.", alternates: { canonical: "/login" } };
 
 export default function LoginPage() {
-  return <AuthForm mode="login" />;
+  return (
+    <Suspense>
+      <AuthPage mode="login" />
+    </Suspense>
+  );
 }

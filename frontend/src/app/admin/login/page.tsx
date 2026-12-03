@@ -1,8 +1,13 @@
 import type { Metadata } from "next";
-import { AdminLogin } from "@/components/admin/admin-login";
+import { Suspense } from "react";
+import { AuthPage } from "@/components/auth/auth-page";
 
-export const metadata: Metadata = { title: "Admin log in" };
+export const metadata: Metadata = { title: "Admin sign in", robots: { index: false } };
 
 export default function AdminLoginPage() {
-  return <AdminLogin />;
+  return (
+    <Suspense>
+      <AuthPage mode="admin" />
+    </Suspense>
+  );
 }

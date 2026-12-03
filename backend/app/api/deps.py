@@ -43,6 +43,11 @@ def get_current_user(request: Request, db: DB) -> User:
     user = get_user(db, user_id)  # SELECT ... FROM users WHERE id = %(id)s
     if user is None or not user.is_active:
         raise AppError(401, "unauthorized", "Invalid or expired session")
+    # Password badla (reset/change) to usse pehle bane tokens bekaar - chori hua session bhi band.
+    changed = user.password_changed_at
+    issued_ms = payload.get("iat_ms", int(payload.get("iat", 0)) * 1000)
+    if changed is not None and int(issued_ms) < int(changed.timestamp() * 1000):
+        raise AppError(401, "unauthorized", "Your password was changed. Please log in again.")
     return user
 
 

@@ -88,3 +88,116 @@ def test_account_deletion_removes_data(client, candidate):
     r = client.delete("/auth/me", headers=candidate)
     assert r.status_code == 200
     assert client.get("/auth/me", headers=candidate).status_code == 401
+
+
+# ---------------------------------------------------------------- forgot / reset password
+
+def _reset_link_token(text: str) -> str:
+    import re
+
+    match = re.search(r"/reset-password\?token=([A-Za-z0-9_\-]+)", text)
+    assert match, text
+    return match.group(1)
+
+
+def test_forgot_password_sends_one_time_link_and_logs_in(client, candidate, monkeypatch):
+    from app.core import email
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "email_provider", "memory")
+    email.outbox.clear()
+    r = client.post("/auth/forgot-password", json={"email": "Candidate@Example.com"})
+    assert r.status_code == 200 and r.json()["delivery"] == "email"
+    assert len(email.outbox) == 1 and email.outbox[0]["to"] == "candidate@example.com"
+    token = _reset_link_token(email.outbox[0]["text"])
+
+    check = client.post("/auth/reset-password/check", json={"token": token})
+    assert check.status_code == 200 and check.json()["email"].startswith("c") and "*" in check.json()["email"]
+
+    r = client.post("/auth/reset-password", json={"token": token, "new_password": "NewPass123"})
+    assert r.status_code == 200 and r.json()["user"]["email"] == "candidate@example.com"
+    new_headers = {"Authorization": f"Bearer {r.json()['access_token']}"}
+    assert client.get("/auth/me", headers=new_headers).status_code == 200
+    # the session from before the reset no longer works
+    assert client.get("/auth/me", headers=candidate).status_code == 401
+    # old password fails, new one works
+    assert client.post("/auth/login", json={"email": "candidate@example.com", "password": "Passw0rd!"}).status_code == 401
+    assert client.post("/auth/login", json={"email": "candidate@example.com", "password": "NewPass123"}).status_code == 200
+    # the link works only once
+    again = client.post("/auth/reset-password", json={"token": token, "new_password": "Another123"})
+    assert again.status_code == 400 and again.json()["error"]["code"] == "invalid_reset_link"
+
+
+def test_forgot_password_same_answer_for_unknown_email(client, candidate, monkeypatch):
+    from app.core import email
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "email_provider", "memory")
+    email.outbox.clear()
+    known = client.post("/auth/forgot-password", json={"email": "candidate@example.com"}).json()
+    unknown = client.post("/auth/forgot-password", json={"email": "nobody@example.com"}).json()
+    assert known == unknown
+    assert [m["to"] for m in email.outbox] == ["candidate@example.com"]
+
+
+def test_new_reset_link_retires_the_old_one(client, candidate, monkeypatch):
+    from app.core import email
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "email_provider", "memory")
+    email.outbox.clear()
+    client.post("/auth/forgot-password", json={"email": "candidate@example.com"})
+    client.post("/auth/forgot-password", json={"email": "candidate@example.com"})
+    first, second = (_reset_link_token(m["text"]) for m in email.outbox)
+    assert client.post("/auth/reset-password/check", json={"token": first}).status_code == 400
+    assert client.post("/auth/reset-password/check", json={"token": second}).status_code == 200
+
+
+def test_expired_or_bogus_reset_token_rejected(client, candidate, db, monkeypatch):
+    from app.core import email
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "email_provider", "memory")
+    email.outbox.clear()
+    client.post("/auth/forgot-password", json={"email": "candidate@example.com"})
+    token = _reset_link_token(email.outbox[0]["text"])
+    db.execute("UPDATE password_reset_tokens SET expires_at = now() - interval '1 minute'")
+    assert client.post("/auth/reset-password", json={"token": token, "new_password": "NewPass123"}).status_code == 400
+    assert client.post("/auth/reset-password/check", json={"token": "x" * 43}).status_code == 400
+
+
+def test_reset_password_enforces_strength(client, candidate, monkeypatch):
+    from app.core import email
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "email_provider", "memory")
+    email.outbox.clear()
+    client.post("/auth/forgot-password", json={"email": "candidate@example.com"})
+    token = _reset_link_token(email.outbox[0]["text"])
+    assert client.post("/auth/reset-password", json={"token": token, "new_password": "letters"}).status_code == 422
+
+
+def test_forgot_password_without_email_points_to_admin(client, candidate, monkeypatch):
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "email_provider", "none")
+    r = client.post("/auth/forgot-password", json={"email": "candidate@example.com"})
+    assert r.status_code == 200 and r.json()["delivery"] == "unavailable"
+
+
+def test_admin_creates_reset_link(client, admin, candidate, candidate_user):
+    r = client.post(f"/admin/users/{candidate_user}/reset-link", headers=admin)
+    assert r.status_code == 200
+    token = _reset_link_token(r.json()["link"])
+    assert client.post("/auth/reset-password", json={"token": token, "new_password": "NewPass123"}).status_code == 200
+    # candidates can't create links
+    assert client.post(f"/admin/users/{candidate_user}/reset-link", headers=candidate).status_code in (401, 403)
+
+
+def test_change_password_signs_out_other_sessions(client, candidate):
+    other = client.post("/auth/login", json={"email": "candidate@example.com", "password": "Passw0rd!"}).json()
+    other_headers = {"Authorization": f"Bearer {other['access_token']}"}
+    client.cookies.clear()
+    r = client.post("/auth/me/password", json={"current_password": "Passw0rd!", "new_password": "NewPass123"}, headers=candidate)
+    assert r.status_code == 200 and "pf_access" in r.cookies  # this device gets a fresh session
+    assert client.get("/auth/me", headers=other_headers).status_code == 401

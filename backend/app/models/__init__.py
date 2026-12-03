@@ -6,7 +6,7 @@
 from app.models.assessment import AssessmentAttempt, AssessmentTemplate, AttemptItem, AttemptSection
 from app.models.batches import QuestionBatch, QuestionPoolAudit
 from app.models.coding import CodingProblem, CodingSetItem, CodingSubmission, CodingTestCase
-from app.models.core import Company, Question, User
+from app.models.core import AppMeta, Company, PasswordResetToken, Question, User
 from app.models.patterns import (
     Notification,
     PatternSource,
@@ -25,6 +25,8 @@ from app.models.interview import (
 )
 
 __all__ = [
+    "AppMeta",
+    "PasswordResetToken",
     "AssessmentAttempt",
     "AssessmentTemplate",
     "AttemptItem",

@@ -53,6 +53,36 @@ class TokenResponse(BaseModel):
     user: UserOut
 
 
+# Forgot password: sirf email.
+class ForgotPasswordRequest(BaseModel):
+    email: EmailStr
+
+
+class ForgotPasswordResponse(BaseModel):
+    message: str
+    # "email" = agar account hai to link bhej diya | "unavailable" = is server pe email band (admin se link lo)
+    delivery: Literal["email", "unavailable"]
+
+
+class ResetTokenRequest(BaseModel):
+    token: str = Field(min_length=10, max_length=200)
+
+
+class ResetTokenInfo(BaseModel):
+    email: str  # masked, e.g. a***@example.com
+    expires_at: datetime
+
+
+class ResetPasswordRequest(BaseModel):
+    token: str = Field(min_length=10, max_length=200)
+    new_password: str = Field(min_length=8, max_length=72)
+
+    @field_validator("new_password")
+    @classmethod
+    def password_strength(cls, value: str) -> str:
+        return RegisterRequest.password_strength(value)
+
+
 class UpdateProfileRequest(BaseModel):
     full_name: str = Field(min_length=1, max_length=120)
 

@@ -56,6 +56,8 @@ def create_access_token(user_id: int, role: str) -> str:
         "sub": str(user_id),
         "role": role,
         "iat": now,
+        # Millisecond issue time: lets a password reset retire tokens made earlier in the same second.
+        "iat_ms": int(now.timestamp() * 1000),
         "exp": now + timedelta(minutes=settings.access_token_minutes),
     }
     return jwt.encode(payload, jwt_secret(), algorithm=settings.jwt_algorithm)

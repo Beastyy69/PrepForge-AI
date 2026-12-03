@@ -3,6 +3,7 @@
 #   GET   /admin/overview        -> poore platform ke numbers (users, questions, attempts, reports, batch)
 #   GET   /admin/users           -> users ki list (search + page) aur har user ki activity
 #   PATCH /admin/users/{id}      -> role (candidate/admin) ya account active/disabled badlo
+#   POST  /admin/users/{id}/reset-link -> ek baar chalne wala password reset link (jab email band ho)
 # Password hash kabhi response me nahi jaata. Admin khud ka role/status nahi badal sakta (lock-out se bachao).
 
 """Admin dashboard: platform overview and user management."""
@@ -131,6 +132,27 @@ def update_user(user_id: int, body: AdminUserUpdate, db: DB, admin: AdminUser):
         db.execute("UPDATE users SET is_active = %(a)s WHERE id = %(id)s", {"a": body.is_active, "id": user_id})
     db.commit()
     return db.fetch_one(f"{USER_LIST} WHERE u.id = %(id)s", {"id": user_id})
+
+
+class ResetLinkOut(BaseModel):
+    link: str
+    expires_at: datetime
+
+
+# Email band ho (ya user ko mail na mile) to admin reset link banake user ko khud de sakta hai.
+@router.post("/users/{user_id}/reset-link", response_model=ResetLinkOut)
+def create_reset_link(user_id: int, db: DB, admin: AdminUser):
+    from app.repositories import password_resets
+
+    row = db.fetch_one("SELECT id, is_active FROM users WHERE id = %(id)s", {"id": user_id})
+    if row is None:
+        raise not_found("User")
+    if not row["is_active"]:
+        raise AppError(400, "user_disabled", "Enable the account before creating a reset link")
+    token = password_resets.create_token(db, user_id, admin_id=admin.id)
+    db.commit()
+    info = password_resets.find_valid(db, token)
+    return ResetLinkOut(link=password_resets.reset_link(token), expires_at=info.expires_at)
 
 
 # ---------- interview question bank (separate from the MCQ bank) ----------

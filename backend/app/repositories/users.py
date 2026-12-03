@@ -3,12 +3,14 @@
 
 """SQL for the users table."""
 
+from datetime import UTC, datetime
+
 from app.db.connection import Database
 from app.db.records import Record
 
 # password_hash is loaded because login/password-change need it; the API response
 # schema (UserOut) never includes it.
-USER_COLUMNS = "id, email, full_name, password_hash, role, is_active, email_verified, created_at"
+USER_COLUMNS = "id, email, full_name, password_hash, role, is_active, email_verified, created_at, password_changed_at"
 
 
 def get_user(db: Database, user_id: int) -> Record | None:
@@ -54,6 +56,15 @@ def reset_unverified_user(db: Database, user_id: int, full_name: str, password_h
         {"id": user_id, "full_name": full_name, "password_hash": password_hash},
     )
     return Record(row)
+
+
+# Naya password set karo. password_changed_at = ab; isse pehle bane saare login tokens bekaar.
+# (App clock, not the DB clock, so it compares cleanly with the JWT "iat" made by this server.)
+def set_password(db: Database, user_id: int, password_hash: str) -> None:
+    db.execute(
+        "UPDATE users SET password_hash = %(hash)s, password_changed_at = %(now)s WHERE id = %(id)s",
+        {"hash": password_hash, "id": user_id, "now": datetime.now(UTC)},
+    )
 
 
 def mark_email_verified(db: Database, user_id: int) -> None:

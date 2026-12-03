@@ -44,6 +44,24 @@ class Settings(AISettings):
     auth_cookie_name: str = "pf_access"
     auth_cookie_secure: bool = False  # set true behind HTTPS in production
 
+    # --- Forgot password (migration 0013) ---
+    # Reset link = FRONTEND_URL/reset-password?token=... ; link ek baar chalta hai aur itne minute me expire.
+    frontend_url: str = "http://localhost:3000"
+    password_reset_minutes: int = Field(default=30, ge=5, le=24 * 60)
+    rate_limit_reset_per_hour: int = 5  # per email address
+
+    # --- Email (reset links) ---
+    # console = link API log me print (sirf development; production me band) | memory = tests
+    # brevo / resend = HTTP API (Render free plan SMTP ports block karta hai) | smtp = koi bhi SMTP server
+    # none = email band: admin console se reset link banake user ko do.
+    email_provider: str = "console"
+    email_from: str = ""  # e.g. "PrepForge AI <no-reply@yourdomain.com>" - provider pe verified sender
+    email_api_key: str = ""  # brevo / resend API key
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+
     # --- HTTP ---
     cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:3000"])
     rate_limit_auth_per_minute: int = 10

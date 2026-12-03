@@ -21,6 +21,20 @@ export function UsersPanel() {
   const [page, setPage] = useState(1);
   const list = useApi(() => api<Page>("/admin/users", { query: { q, role, page, page_size: 25 } }), [q, role, page]);
   const [msg, setMsg] = useState<{ tone: "success" | "danger"; text: string } | null>(null);
+  const [resetLink, setResetLink] = useState<{ email: string; link: string; expires_at: string } | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  async function makeResetLink(u: AdminUser) {
+    if (!window.confirm(`Create a one-time password reset link for ${u.email}? Any earlier link stops working.`)) return;
+    try {
+      const r = await api<{ link: string; expires_at: string }>(`/admin/users/${u.id}/reset-link`, { method: "POST" });
+      setResetLink({ email: u.email, ...r });
+      setCopied(false);
+      setMsg(null);
+    } catch (e) {
+      setMsg({ tone: "danger", text: errorMessage(e) });
+    }
+  }
 
   async function update(u: AdminUser, change: { role?: "candidate" | "admin"; is_active?: boolean }, question: string) {
     if (!window.confirm(question)) return;
@@ -47,6 +61,25 @@ export function UsersPanel() {
         </Select>
       </div>
       {msg && <Alert tone={msg.tone} className="mt-3">{msg.text}</Alert>}
+      {resetLink && (
+        <Alert tone="info" className="mt-3" title={`Reset link for ${resetLink.email}`}>
+          <p>Send this link to the user privately. It works once and expires {new Date(resetLink.expires_at).toLocaleString()}.</p>
+          <div className="mt-2 flex flex-col gap-2 sm:flex-row">
+            <Input readOnly aria-label="Reset link" value={resetLink.link} onFocus={(e) => e.currentTarget.select()} className="font-mono text-xs" />
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={async () => {
+                await navigator.clipboard?.writeText(resetLink.link).catch(() => undefined);
+                setCopied(true);
+              }}
+            >
+              {copied ? "Copied" : "Copy link"}
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => setResetLink(null)}>Done</Button>
+          </div>
+        </Alert>
+      )}
       <LoadState loading={list.loading && !list.data} error={list.error} onRetry={list.reload} />
       {list.data && (
         <>
@@ -78,6 +111,9 @@ export function UsersPanel() {
                               <Button size="sm" variant="secondary" onClick={() => update(u, { role: "candidate" }, `Remove admin access from ${u.email}?`)}>Make candidate</Button>
                             ) : (
                               <Button size="sm" variant="secondary" onClick={() => update(u, { role: "admin" }, `Give ${u.email} full admin access?`)}>Make admin</Button>
+                            )}
+                            {u.is_active && (
+                              <Button size="sm" variant="secondary" onClick={() => makeResetLink(u)}>Reset link</Button>
                             )}
                             {u.is_active ? (
                               <Button size="sm" variant="danger" onClick={() => update(u, { is_active: false }, `Disable ${u.email}? They will be logged out and cannot log in.`)}>Disable</Button>

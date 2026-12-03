@@ -44,6 +44,18 @@ services:
       # JSON list with your web URL, e.g. ["https://prepforge-web.onrender.com"]
       - key: CORS_ORIGINS
         sync: false
+      # Forgot password: the reset link points here, e.g. https://prepforge-web.onrender.com
+      - key: FRONTEND_URL
+        sync: false
+      # Reset emails. Brevo's HTTP API works on the free plan (SMTP ports are blocked).
+      # EMAIL_FROM must be a sender verified with the provider, e.g. "PrepForge AI <you@yourdomain.com>".
+      # Leave EMAIL_PROVIDER=none to skip email: admins can then create reset links in the admin console.
+      - key: EMAIL_PROVIDER
+        value: none
+      - key: EMAIL_FROM
+        sync: false
+      - key: EMAIL_API_KEY
+        sync: false
       # Qdrant Cloud cluster URL + key (Render's disk is wiped on every deploy,
       # so embedded Qdrant mode would lose the index)
       - key: QDRANT_URL

@@ -203,7 +203,9 @@ export function WorkspaceShell({
             <Menu className="h-5 w-5" />
           </button>
           <GlobalSearch entries={searchEntries} placeholder={searchPlaceholder} />
-          <div className="ml-auto flex items-center gap-1 sm:gap-1.5">{topbarRight}</div>
+          <div className="ml-auto flex items-center gap-1 sm:gap-1.5">
+            {topbarRight}
+          </div>
         </header>
         <main id="main" className="min-w-0 flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
           <div key={pathname} className="fade-in mx-auto max-w-[1400px]">

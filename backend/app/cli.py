@@ -8,6 +8,7 @@
 #   python -m app.cli next-batch [--force]   (threshold pe naya batch)
 #   python -m app.cli import-authentic file.json
 #   python -m app.cli sync-patterns          (naye pattern sources + har source ke documented topics DB me)
+#   python -m app.cli sync-coding-bank [--force] (DB ke coding problems = verified bank: 50 authentic + 50 AI)
 
 """Small admin CLI.
 
@@ -273,6 +274,18 @@ def sync_patterns() -> None:
         print(f"  {slug:<10} {len(documented_topics(slug)):>2} topics documented by official / multiple-report sources")
 
 
+def sync_coding_bank(force: bool) -> None:
+    """Make the database's coding problems match app/coding_bank (runs on every deploy; fast when unchanged)."""
+    from sqlalchemy.orm import Session
+
+    from app.db.session import engine
+    from app.seed.seed import sync_coding_bank as sync
+
+    with Session(engine) as s:
+        result = sync(s, force=force)
+    print(f"Coding bank: {result}")
+
+
 # Command padho aur sahi function chalao.
 def main() -> None:
     parser = argparse.ArgumentParser(prog="python -m app.cli")
@@ -300,6 +313,8 @@ def main() -> None:
     imp = sub.add_parser("import-authentic")
     imp.add_argument("path")
     sub.add_parser("sync-patterns")
+    scb = sub.add_parser("sync-coding-bank")
+    scb.add_argument("--force", action="store_true", help="rebuild tests even if the bank did not change")
     args = parser.parse_args()
     if args.command == "create-admin":
         create_admin(args.email, args.name)
@@ -317,6 +332,8 @@ def main() -> None:
         import_authentic(args.path)
     elif args.command == "sync-patterns":
         sync_patterns()
+    elif args.command == "sync-coding-bank":
+        sync_coding_bank(args.force)
     elif args.command == "generate":
         if not args.company and not args.all and not args.track:
             sys.exit("Use --company <slug>, --all or --track ui_ux_design")

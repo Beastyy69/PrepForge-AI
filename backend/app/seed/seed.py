@@ -7,11 +7,14 @@
 Usage:  python -m app.seed.seed            (development DB)
 """
 
+import hashlib
+from pathlib import Path
+
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.models import AssessmentTemplate, CodingProblem, CodingTestCase, Company, Question, QuestionBatch
+from app.models import AppMeta, AssessmentTemplate, CodingProblem, CodingTestCase, Company, Question, QuestionBatch
 from app.coding_bank import REGISTRY as CODING_BANK, build_tests
 from app.db.connection import open_database
 from app.seed import companies_data, data
@@ -196,6 +199,44 @@ def seed_coding_bank(db: Session, companies: dict[str, Company]) -> dict[str, in
             cp.test_cases.append(CodingTestCase(position=i, input_data=inp, expected_output=exp, is_hidden=hidden))
     db.flush()
     return out
+
+
+# Deploy pe chalta hai (render.yaml startCommand): DB ka coding bank code wale bank jaisa ho, yeh pakka karo.
+# Bank ki files ka fingerprint app_meta me save hota hai; kuch nahi badla to ~7s ka test build skip.
+# Fingerprint same ho par DB me authentic/AI problems ginti me kam hon (jaise purana DB), tab bhi sync hota hai.
+FINGERPRINT_KEY = "coding_bank_fingerprint"
+
+
+def coding_bank_fingerprint() -> str:
+    app_dir = Path(__file__).resolve().parents[1]
+    files = sorted((app_dir / "coding_bank").glob("*.py")) + [app_dir / "seed" / "seed.py", app_dir / "seed" / "data.py"]
+    digest = hashlib.sha256()
+    for f in files:
+        digest.update(f.name.encode())
+        digest.update(f.read_bytes())
+    return digest.hexdigest()
+
+
+def sync_coding_bank(db: Session, force: bool = False) -> dict:
+    fingerprint = coding_bank_fingerprint()
+    stored = db.get(AppMeta, FINGERPRINT_KEY)
+    want = {o: sum(p.origin == o for p in CODING_BANK.values()) for o in ("authentic", "ai_generated")}
+    have = dict(db.execute(
+        select(CodingProblem.origin, func.count()).where(CodingProblem.slug.in_(list(CODING_BANK)))
+        .group_by(CodingProblem.origin)
+    ).all())
+    in_sync = stored is not None and stored.value == fingerprint and all(have.get(o, 0) == n for o, n in want.items())
+    if in_sync and not force:
+        return {"status": "up_to_date", **{f"bank_{o}": n for o, n in want.items()}}
+    companies = {c.slug: c for c in db.scalars(select(Company))}
+    result = seed_coding_bank(db, companies)
+    if stored is None:
+        db.add(AppMeta(key=FINGERPRINT_KEY, value=fingerprint))
+    else:
+        stored.value = fingerprint
+        stored.updated_at = func.now()
+    db.commit()
+    return {"status": "synced", **result, **{f"bank_{o}": n for o, n in want.items()}}
 
 
 # Command line se chalane pe yeh hissa chalta hai.

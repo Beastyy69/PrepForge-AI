@@ -20,4 +20,4 @@ USER appuser
 
 EXPOSE 8000
 # Apply migrations, then serve. PORT is set by hosts like Render; 8000 locally.
-CMD ["sh", "-c", "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}"]
+CMD ["sh", "-c", "alembic upgrade head && python -m app.cli sync-coding-bank && uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}"]

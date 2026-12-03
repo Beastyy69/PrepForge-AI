@@ -3,6 +3,7 @@
 import {
   BarChart3,
   BookOpen,
+  Briefcase,
   Building2,
   Code2,
   FileText,
@@ -27,7 +28,8 @@ import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 
 const NAV = [
-  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { href: "/dashboard", label: "← Main workspace", icon: LayoutDashboard },
+  { href: "/placement", label: "Placement hub", icon: Briefcase },
   { href: "/questions", label: "Question bank", icon: BookOpen },
   { href: "/companies", label: "Companies", icon: Building2 },
   { href: "/assessments", label: "Assessments", icon: Timer },
@@ -45,7 +47,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
-    if (status === "anonymous") router.replace(pathname.startsWith("/admin") ? "/admin/login" : "/login");
+    if (status === "anonymous") router.replace(`${pathname.startsWith("/admin") ? "/admin/login" : "/login"}?next=${encodeURIComponent(pathname)}`);
   }, [status, router, pathname]);
 
   if (status === "loading" || status === "anonymous") return <Spinner label="Checking your session" />;
@@ -60,12 +62,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </main>
     );
 
-  const nav = user?.role === "admin" ? [...NAV, { href: "/admin", label: "Admin", icon: Shield }] : NAV;
+  const nav = user?.role === "admin" ? [...NAV, { href: "/admin-console", label: "Live admin console", icon: Shield }] : NAV;
 
   const links = (
     <ul className="space-y-1">
       {nav.map(({ href, label, icon: Icon }) => {
-        const active = pathname === href || pathname.startsWith(`${href}/`);
+        const active = href !== "/dashboard" && (pathname === href || pathname.startsWith(`${href}/`));
         return (
           <li key={href}>
             <Link
@@ -89,7 +91,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen lg:flex">
       <header className="flex items-center justify-between border-b border-border bg-surface px-4 py-3 lg:hidden">
-        <Link href="/dashboard" aria-label="PrepForge AI dashboard"><Logo markClassName="h-7 w-7" /></Link>
+        <Link href="/placement" aria-label="PrepForge AI placement hub"><Logo /></Link>
         <div className="flex items-center gap-1">
           <Button
             variant="ghost"
@@ -116,7 +118,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* Sidebar stays in view (sticky, full screen height); account + Log out sit at the TOP so they are always
           visible, and only the page links scroll if the screen is short. */}
       <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col border-r border-border bg-surface p-4 lg:flex">
-        <Link href="/dashboard" className="mb-4 px-2 text-lg"><Logo /></Link>
+        <Link href="/placement" className="mb-4 px-2"><Logo /></Link>
         <div className="mb-4 rounded-lg border border-border bg-surface-muted/50 p-2">
           <div className="flex items-center gap-2">
             <div className="min-w-0 flex-1">

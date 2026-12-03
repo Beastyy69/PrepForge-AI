@@ -86,15 +86,38 @@ def _complete(db: Database, user_id: int, set_number: int) -> bool:
     return size > 0 and submitted_in_set(db, user_id, set_number) >= size
 
 
+def _missing_authentic(db: Database, user_id: int, set_number: int) -> bool:
+    """True when the set has fewer authentic problems than the bank can supply.
+
+    Sets built before the authentic bank was loaded (every problem was then labelled AI-generated) are rebuilt,
+    so existing users get the 25 authentic + 25 AI-generated mix too.
+    """
+    row = db.fetch_one(
+        """
+        SELECT
+          (SELECT count(*) FROM coding_set_items AS i JOIN coding_problems AS p ON p.id = i.problem_id
+           WHERE i.user_id = %(u)s AND i.set_number = %(n)s AND p.origin = 'authentic') AS have,
+          (SELECT count(*) FROM coding_problems WHERE published AND origin = 'authentic') AS bank
+        """,
+        {"u": user_id, "n": set_number},
+    )
+    want = min(sum(MIX.values()), row["bank"])
+    return row["have"] < want
+
+
 def ensure_current_set(db: Database, user_id: int) -> int:
     """Create set 1, or the next set once every problem of the current set has a submission. Returns its number."""
     cur = current_set(db, user_id)
-    if cur and not _complete(db, user_id, cur):
+    if cur and not _complete(db, user_id, cur) and not _missing_authentic(db, user_id, cur):
         return cur
     # Serialise per user so two parallel page loads never build the same set twice.
     db.execute("SELECT pg_advisory_xact_lock(%(c)s, %(u)s)", {"c": _LOCK_CLASS, "u": user_id})
     cur = current_set(db, user_id)
-    if cur == 0 or _complete(db, user_id, cur):
+    if cur and not _complete(db, user_id, cur) and _missing_authentic(db, user_id, cur):
+        # Rebuild the unfinished set in place. Submissions are kept, so solved problems still count.
+        db.execute("DELETE FROM coding_set_items WHERE user_id = %(u)s AND set_number = %(n)s", {"u": user_id, "n": cur})
+        _create_set(db, user_id, cur)
+    elif cur == 0 or _complete(db, user_id, cur):
         cur += 1
         _create_set(db, user_id, cur)
     db.commit()

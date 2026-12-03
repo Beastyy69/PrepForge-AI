@@ -1,88 +1,111 @@
-import { ArrowRight, Compass, HeartHandshake, Lightbulb, Scale } from "lucide-react";
+import { ArrowRight, Boxes, Compass, Gauge, Layers, Lightbulb, Lock, Palette, Scale, Server } from "lucide-react";
 import type { Metadata } from "next";
+import { GithubIcon } from "@/components/brand/github-icon";
 import { Container, FinalCta, PageHero, SectionHeading } from "@/components/marketing/sections";
-import { Avatar, LinkButton } from "@/components/ui";
+import { Reveal, Stagger, StaggerItem } from "@/components/motion/reveal";
+import { LinkButton } from "@/components/ui";
+import { GITHUB_URL, TECH_STACK } from "@/lib/site";
 
 export const metadata: Metadata = {
   title: "About",
-  description: "PrepForge AI is built by educators and engineers from Pune on a simple idea: every student deserves a coach that knows exactly what to study next.",
+  description: "PrepForge AI is a free, open-source placement and interview practice platform built as a portfolio project.",
   alternates: { canonical: "/about" },
 };
 
-const VALUES = [
-  { icon: Compass, title: "Clarity over volume", text: "More questions isn't better. The right 40 questions today beat 400 random ones." },
-  { icon: Scale, title: "Honest feedback", text: "We show real percentiles and say plainly when you're not on track — with a way forward." },
-  { icon: Lightbulb, title: "Teachers + AI", text: "AI drafts and personalises; experienced faculty review what reaches students." },
-  { icon: HeartHandshake, title: "Calm, not anxious", text: "Streaks and reminders exist to build habits, never to shame or overwhelm." },
+const PRINCIPLES = [
+  { icon: Compass, title: "Practise the real format", text: "Timed sections, company patterns and follow-up questions — not just a list of MCQs." },
+  { icon: Scale, title: "Honest content", text: "Questions are AI-generated or paraphrased from public sources with a link — never sold as real past papers." },
+  { icon: Lightbulb, title: "Feedback, not verdicts", text: "AI feedback helps you improve. It never claims to predict a hiring outcome." },
+  { icon: Lock, title: "Free and private", text: "No ads, no tracking, no payments. Your login uses an httpOnly cookie." },
 ];
 
-const TEAM = [
-  { name: "Nikhil Deshmukh", role: "Co-founder & CEO", bio: "Former JEE faculty; taught 6,000+ students in Pune and Kota." },
-  { name: "Priya Raman", role: "Co-founder & CTO", bio: "Built adaptive-learning systems for 8 years; IIT Madras alumna." },
-  { name: "Dr. Kavita Rao", role: "Head of Academics", bio: "PhD Physics; leads a 40-member faculty review team." },
-  { name: "Arvind Kulkarni", role: "Head of AI", bio: "Works on question generation, difficulty calibration and safety." },
+const HIGHLIGHTS = [
+  { icon: Layers, title: "Full-stack in one repo", text: "Next.js frontend, FastAPI backend and a separate AI package, deployed together on Render." },
+  { icon: Palette, title: "Design tokens & dark mode", text: "Colours and surfaces are driven by CSS tokens, with a no-flash theme script." },
+  { icon: Gauge, title: "Static & fast", text: "The frontend builds to static files; /api calls are forwarded to the backend, so no CORS is needed." },
+  { icon: Boxes, title: "Question pools & batches", text: "A live 70/30 AI-to-authentic pool that rebuilds itself in the background as questions get used." },
+  { icon: Server, title: "Server-side judging & timing", text: "Tests are timed on the server and code runs on Wandbox or Judge0 against hidden tests." },
+  { icon: Lock, title: "AI interviewer", text: "LLM follow-ups, vector search with Qdrant, speech-to-text answers and rubric-based reports." },
 ];
 
 export default function AboutPage() {
   return (
     <>
       <PageHero
-        eyebrow="About PrepForge AI"
-        title="Every student deserves a coach who knows what to study next."
-        description="We started PrepForge in 2024 after watching talented students lose months to unfocused preparation. Today 58,000+ learners use it to turn effort into marks."
+        eyebrow="About the project"
+        title="A portfolio project built like a real product."
+        description="PrepForge AI is a free, open-source placement and interview practice platform. It exists to show end-to-end product work — design, frontend, backend and AI features — in one place."
       />
+
       <section className="bg-surface py-20 sm:py-24">
         <Container className="grid gap-12 lg:grid-cols-2">
-          <SectionHeading center={false} eyebrow="Our story" title="Built in classrooms, not boardrooms." />
-          <div className="space-y-5 text-[15px] leading-relaxed text-muted">
+          <SectionHeading center={false} eyebrow="Why it exists" title="Built to learn, and to show the work." />
+          <Reveal className="space-y-5 text-[15px] leading-relaxed text-muted" delay={0.1}>
             <p>
-              Our founders spent a decade teaching in coaching institutes. The same pattern repeated every year: students worked incredibly hard, yet most of
-              that effort went into chapters they were already good at, while two or three weak topics quietly cost them a rank.
+              Placement season is a good problem to build around: engineering students face aptitude tests, coding rounds and several interviews, and most
+              practice tools cover only one of them.
             </p>
             <p>
-              PrepForge AI was built to close that gap. It reads every answer, every second spent and every mock, then turns it into a short, specific plan for
-              tomorrow. Faculty review the questions; AI makes the plan personal.
+              PrepForge AI puts all three rounds in one workspace — a company-style question bank, server-timed tests, coding practice and AI mock interviews —
+              with an admin console to review questions and run the AI generators.
             </p>
-            <p className="text-foreground">We measure ourselves by one number: marks gained between a student&apos;s first and latest mock.</p>
-          </div>
+            <p className="text-foreground">Everything here is free. There are no plans or payments, and it is for practice only.</p>
+          </Reveal>
         </Container>
       </section>
+
       <section className="bg-background py-20 sm:py-24">
         <Container>
-          <SectionHeading eyebrow="What we value" title="Principles behind every feature" />
-          <div className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-            {VALUES.map((v) => (
-              <div key={v.title} className="rounded-3xl border border-border bg-surface p-6 shadow-card">
+          <SectionHeading eyebrow="Principles" title="Ideas behind every screen" />
+          <Stagger className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+            {PRINCIPLES.map((v) => (
+              <StaggerItem key={v.title} className="rounded-3xl border border-border bg-surface p-6 shadow-card">
                 <v.icon className="h-5 w-5 text-primary" aria-hidden />
                 <h3 className="mt-4 font-semibold">{v.title}</h3>
                 <p className="mt-1.5 text-sm leading-relaxed text-muted">{v.text}</p>
-              </div>
+              </StaggerItem>
             ))}
-          </div>
+          </Stagger>
         </Container>
       </section>
+
       <section className="bg-surface py-20 sm:py-24">
         <Container>
-          <SectionHeading eyebrow="Team" title="The people building PrepForge" />
-          <ul className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-            {TEAM.map((t) => (
-              <li key={t.name} className="rounded-3xl border border-border p-6">
-                <Avatar name={t.name} className="h-12 w-12 text-sm" />
-                <p className="mt-4 font-semibold">{t.name}</p>
-                <p className="text-sm text-primary">{t.role}</p>
-                <p className="mt-2 text-sm leading-relaxed text-muted">{t.bio}</p>
-              </li>
+          <SectionHeading eyebrow="Engineering" title="What this project demonstrates" />
+          <Stagger className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {HIGHLIGHTS.map((h) => (
+              <StaggerItem key={h.title} className="rounded-3xl border border-border p-6">
+                <span className="grid h-10 w-10 place-items-center rounded-xl bg-primary-soft text-primary">
+                  <h.icon className="h-5 w-5" aria-hidden />
+                </span>
+                <h3 className="mt-4 font-semibold">{h.title}</h3>
+                <p className="mt-1.5 text-sm leading-relaxed text-muted">{h.text}</p>
+              </StaggerItem>
             ))}
-          </ul>
-          <div id="careers" className="mt-16 flex scroll-mt-24 flex-col items-start justify-between gap-6 rounded-3xl bg-navy-950 p-8 sm:flex-row sm:items-center sm:p-10">
+          </Stagger>
+        </Container>
+      </section>
+
+      <section id="stack" className="scroll-mt-20 bg-background py-20 sm:py-24">
+        <Container>
+          <SectionHeading eyebrow="Tech stack" title="Tools used to build it" />
+          <Stagger as="ul" className="mx-auto mt-12 grid max-w-4xl grid-cols-2 gap-3 sm:grid-cols-4" gap={0.05}>
+            {TECH_STACK.map((t) => (
+              <StaggerItem as="li" key={t.name} className="rounded-2xl border border-border bg-surface px-4 py-4 text-center shadow-card">
+                <p className="font-semibold tracking-tight">{t.name}</p>
+                <p className="mt-0.5 text-xs text-muted">{t.note}</p>
+              </StaggerItem>
+            ))}
+          </Stagger>
+          <Reveal className="mt-12 flex flex-col items-start justify-between gap-6 rounded-3xl bg-navy-950 p-8 sm:flex-row sm:items-center sm:p-10">
             <div>
-              <h3 className="text-xl font-semibold text-white">We&apos;re hiring educators and engineers.</h3>
-              <p className="mt-1 text-sm text-white/60">Open roles in Pune and remote across India: Physics faculty, ML engineer, product designer.</p>
+              <h3 className="text-xl font-semibold text-white">The whole codebase is public.</h3>
+              <p className="mt-1 text-sm text-white/60">Frontend, backend and AI service — read it, run it locally or fork it.</p>
             </div>
-            <LinkButton href="/contact?topic=careers" variant="light">
-              Get in touch <ArrowRight className="h-4 w-4" />
+            <LinkButton href={GITHUB_URL} target="_blank" rel="noreferrer" variant="light">
+              <GithubIcon className="h-4 w-4" /> Open on GitHub <ArrowRight className="h-4 w-4" />
             </LinkButton>
-          </div>
+          </Reveal>
         </Container>
       </section>
       <FinalCta />

@@ -6,19 +6,20 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { BrandLogo } from "@/components/brand/brand-logo";
 import { LinkButton } from "@/components/ui";
-import { useSession } from "@/lib/session";
+import { useAuth } from "@/lib/auth";
+import { GITHUB_URL } from "@/lib/site";
+import { GithubIcon } from "@/components/brand/github-icon";
 import { cn } from "@/lib/utils";
 
 const LINKS = [
   { href: "/features", label: "Features" },
-  { href: "/pricing", label: "Pricing" },
+  { href: "/#how-it-works", label: "How it works" },
   { href: "/about", label: "About" },
-  { href: "/contact", label: "Contact" },
 ];
 
 export function MarketingHeader() {
   const pathname = usePathname();
-  const { user } = useSession();
+  const { user } = useAuth();
   const [open, setOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
 
@@ -69,11 +70,14 @@ export function MarketingHeader() {
             </LinkButton>
           ) : (
             <>
+              <a href={GITHUB_URL} target="_blank" rel="noreferrer" aria-label="Source code on GitHub" className="grid h-9 w-9 place-items-center rounded-lg text-white/70 transition-colors hover:bg-white/10 hover:text-white">
+                <GithubIcon className="h-[18px] w-[18px]" />
+              </a>
               <Link href="/login" className="rounded-lg px-3 py-2 text-sm font-medium text-white/75 hover:text-white">
                 Log in
               </Link>
-              <LinkButton href="/signup" size="sm" className="h-9">
-                Start free
+              <LinkButton href="/register" size="sm" className="h-9">
+                Get started
               </LinkButton>
             </>
           )}
@@ -99,6 +103,11 @@ export function MarketingHeader() {
                 </Link>
               </li>
             ))}
+            <li>
+              <a href={GITHUB_URL} target="_blank" rel="noreferrer" className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-[15px] font-medium text-white/85 hover:bg-white/5">
+                <GithubIcon className="h-4 w-4" /> GitHub
+              </a>
+            </li>
           </ul>
           <div className="mt-4 grid grid-cols-2 gap-2">
             {home ? (
@@ -110,7 +119,7 @@ export function MarketingHeader() {
                 <LinkButton href="/login" variant="outline-dark">
                   Log in
                 </LinkButton>
-                <LinkButton href="/signup">Start free</LinkButton>
+                <LinkButton href="/register">Get started</LinkButton>
               </>
             )}
           </div>

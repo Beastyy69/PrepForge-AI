@@ -1,9 +1,9 @@
-import { BarChart3, BookOpen, Brain, CalendarDays, CheckCircle2, Flame, LayoutDashboard, Sparkles, Timer } from "lucide-react";
+import { BarChart3, BookOpen, Building2, CheckCircle2, Code2, LayoutDashboard, MessagesSquare, Sparkles, Timer } from "lucide-react";
 import { BrandMark } from "@/components/brand/brand-logo";
 
-/** Static, decorative product preview for the marketing hero (built in HTML so it stays crisp at any size). */
+/** Static, decorative product illustration for the marketing hero (built in HTML so it stays crisp at any size). */
 export function DashboardPreview() {
-  const bars = [58, 64, 61, 70, 74, 72, 82];
+  const bars = [42, 50, 48, 58, 63, 61, 72];
   return (
     <div aria-hidden className="relative select-none">
       <div className="absolute -inset-x-8 -top-10 bottom-0 rounded-[40px] bg-[radial-gradient(ellipse_at_top,rgb(53_89_245/0.35),transparent_65%)] blur-2xl" />
@@ -13,7 +13,7 @@ export function DashboardPreview() {
           <span className="h-2.5 w-2.5 rounded-full bg-white/15" />
           <span className="h-2.5 w-2.5 rounded-full bg-white/15" />
           <span className="h-2.5 w-2.5 rounded-full bg-white/15" />
-          <span className="ml-3 hidden rounded-md bg-white/5 px-3 py-0.5 text-[11px] text-white/40 sm:inline">app.prepforge.ai/dashboard</span>
+          <span className="ml-3 hidden rounded-md bg-white/5 px-3 py-0.5 text-[11px] text-white/40 sm:inline">prepforge · dashboard (illustration)</span>
         </div>
         <div className="flex">
           {/* sidebar */}
@@ -23,11 +23,12 @@ export function DashboardPreview() {
               <span className="text-[11px] font-semibold text-white/80">PrepForge AI</span>
             </div>
             {[
-              [LayoutDashboard, "Overview", true],
-              [CalendarDays, "Study Plan"],
-              [Brain, "AI Practice"],
-              [Timer, "Mock Tests"],
-              [BookOpen, "Question Bank"],
+              [LayoutDashboard, "Dashboard", true],
+              [BookOpen, "Question bank"],
+              [Building2, "Companies"],
+              [Timer, "Assessments"],
+              [Code2, "Coding"],
+              [MessagesSquare, "Mock interviews"],
               [BarChart3, "Analytics"],
             ].map(([Icon, label, active]) => {
               const I = Icon as typeof LayoutDashboard;
@@ -43,45 +44,42 @@ export function DashboardPreview() {
           <div className="min-w-0 flex-1 p-4 sm:p-5">
             <div className="flex items-end justify-between gap-3">
               <div>
-                <p className="text-[11px] text-white/45">Friday, 4 December</p>
-                <p className="mt-0.5 text-sm font-semibold text-white sm:text-base">Good morning, Aarav</p>
+                <p className="text-[11px] text-white/45">Placement prep</p>
+                <p className="mt-0.5 text-sm font-semibold text-white sm:text-base">Welcome back</p>
               </div>
               <div className="flex items-center gap-1.5 rounded-full bg-white/5 px-2.5 py-1 text-[11px] text-white/70">
-                <Flame className="h-3.5 w-3.5 text-[#c9f65b]" /> 23-day streak
+                <Code2 className="h-3.5 w-3.5 text-[#c9f65b]" /> Python · C++ · Java
               </div>
             </div>
 
             <div className="mt-4 grid grid-cols-3 gap-3">
-              <div className="col-span-3 flex items-center gap-4 rounded-xl border border-white/10 bg-white/[0.03] p-3 sm:col-span-1 sm:flex-col sm:items-start">
-                <svg viewBox="0 0 64 64" className="h-14 w-14 -rotate-90">
-                  <circle cx="32" cy="32" r="26" fill="none" stroke="rgb(255 255 255 / 0.08)" strokeWidth="7" />
-                  <circle cx="32" cy="32" r="26" fill="none" stroke="#3559f5" strokeWidth="7" strokeLinecap="round" strokeDasharray="163.4" strokeDashoffset="55" />
-                </svg>
-                <div>
-                  <p className="text-[11px] text-white/45">Today&apos;s goal</p>
-                  <p className="text-sm font-semibold text-white">2h 38m / 4h</p>
+              {[
+                ["Timed tests", "Aptitude"],
+                ["Coding", "100 problems"],
+                ["Interviews", "AI follow-ups"],
+              ].map(([k, v]) => (
+                <div key={k} className="rounded-xl border border-white/10 bg-white/[0.03] p-3">
+                  <p className="text-[11px] text-white/45">{k}</p>
+                  <p className="mt-1 text-xs font-semibold text-white sm:text-sm">{v}</p>
                 </div>
-              </div>
-              <div className="col-span-3 rounded-xl border border-white/10 bg-white/[0.03] p-3 sm:col-span-2">
-                <div className="flex items-center justify-between">
-                  <p className="text-[11px] text-white/45">Mock score trend</p>
-                  <p className="text-[11px] font-medium text-[#c9f65b]">+48 marks</p>
-                </div>
+              ))}
+            </div>
+
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3">
+                <p className="text-[11px] text-white/45">Aptitude score trend</p>
                 <div className="mt-3 flex h-16 items-end gap-1.5">
                   {bars.map((h, i) => (
                     <div key={i} className="flex-1 rounded-t-[3px]" style={{ height: `${h}%`, background: i === bars.length - 1 ? "#3559f5" : "rgb(255 255 255 / 0.12)" }} />
                   ))}
                 </div>
               </div>
-            </div>
-
-            <div className="mt-3 grid gap-3 sm:grid-cols-2">
               <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3">
-                <p className="text-[11px] text-white/45">Today&apos;s plan</p>
+                <p className="text-[11px] text-white/45">Weak topics</p>
                 {[
-                  ["Rotational Motion lesson", true],
-                  ["30 MCQs · Equilibrium", true],
-                  ["Definite Integration drill", false],
+                  ["Time and work", false],
+                  ["Probability", false],
+                  ["DBMS normalisation", true],
                 ].map(([t, done]) => (
                   <div key={t as string} className="mt-2 flex items-center gap-2 text-[11px] text-white/75">
                     <CheckCircle2 className={`h-3.5 w-3.5 ${done ? "text-[#c9f65b]" : "text-white/25"}`} />
@@ -89,15 +87,13 @@ export function DashboardPreview() {
                   </div>
                 ))}
               </div>
-              <div className="rounded-xl border border-[#3559f5]/40 bg-[linear-gradient(135deg,rgb(53_89_245/0.25),rgb(53_89_245/0.05))] p-3">
-                <p className="flex items-center gap-1.5 text-[11px] font-medium text-white">
-                  <Sparkles className="h-3.5 w-3.5 text-[#c9f65b]" /> Study next
-                </p>
-                <p className="mt-1.5 text-[11px] leading-relaxed text-white/70">
-                  Definite Integration is costing you ~9 marks per mock. A 50-min drill on King&apos;s property should lift accuracy from 44% to 60%.
-                </p>
-                <div className="mt-2 inline-flex rounded-md bg-white px-2 py-1 text-[10px] font-semibold text-[#101116]">Start drill</div>
-              </div>
+            </div>
+            <div className="mt-3 rounded-xl border border-[#3559f5]/40 bg-[linear-gradient(135deg,rgb(53_89_245/0.25),rgb(53_89_245/0.05))] p-3">
+              <p className="flex items-center gap-1.5 text-[11px] font-medium text-white">
+                <Sparkles className="h-3.5 w-3.5 text-[#c9f65b]" /> Next step
+              </p>
+              <p className="mt-1.5 text-[11px] leading-relaxed text-white/70">Take a company-style aptitude test, then a technical mock interview based on your resume.</p>
+              <div className="mt-2 inline-flex rounded-md bg-white px-2 py-1 text-[10px] font-semibold text-[#101116]">Start test</div>
             </div>
           </div>
         </div>

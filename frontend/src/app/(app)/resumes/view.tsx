@@ -7,14 +7,31 @@ import { api, errorMessage } from "@/lib/api";
 import { useApi } from "@/lib/use-api";
 import { formatDate } from "@/lib/utils";
 
+type Contact = {
+  name: string | null;
+  email: string | null;
+  phone: string | null;
+  linkedin: string | null;
+  github: string | null;
+  portfolio: string | null;
+  coding_profiles: string[];
+};
+// Resumes parsed before the parser upgrade only have the first block of fields.
 type Parsed = {
   skills: string[];
   education: string[];
   experience: string[];
   internships: string[];
-  projects: { name: string; details: string[] }[];
+  projects: { name: string; details: string[]; tech?: string[]; dates?: string | null }[];
   certifications: string[];
   method: string;
+  contact?: Contact;
+  summary?: string | null;
+  achievements?: string[];
+  positions?: string[];
+  coursework?: string[];
+  publications?: string[];
+  languages?: string[];
 };
 type Resume = { id: number; original_filename: string; size_bytes: number; page_count: number; status: string; status_message: string | null; parsed: Parsed | null; created_at: string };
 
@@ -106,24 +123,72 @@ export default function ResumesPage() {
                 </div>
               </div>
               {r.status_message && <Alert tone="warning" className="mt-3">{r.status_message}</Alert>}
-              {r.parsed && (
-                <div className="mt-4 grid gap-4 md:grid-cols-2">
-                  <Section title="Skills">
-                    <div className="flex flex-wrap gap-1.5">{r.parsed.skills.map((s) => <Badge key={s} tone="primary">{s}</Badge>)}</div>
-                  </Section>
-                  <Section title="Projects" items={r.parsed.projects.map((p) => p.name)} />
-                  <Section title="Education" items={r.parsed.education} />
-                  <Section title="Experience" items={r.parsed.experience} />
-                  <Section title="Internships" items={r.parsed.internships} />
-                  <Section title="Certifications" items={r.parsed.certifications} />
-                  <p className="text-xs text-muted md:col-span-2">Detection method: {r.parsed.method}</p>
-                </div>
-              )}
+              {r.parsed && <ParsedResume parsed={r.parsed} />}
             </Card>
           </li>
         ))}
       </ul>
     </>
+  );
+}
+
+function ParsedResume({ parsed }: { parsed: Parsed }) {
+  const c = parsed.contact;
+  const links = c ? [c.email, c.phone, c.linkedin, c.github, c.portfolio, ...(c.coding_profiles ?? [])].filter(Boolean) : [];
+  const optional: [string, string[] | undefined][] = [
+    ["Achievements", parsed.achievements],
+    ["Positions of responsibility", parsed.positions],
+    ["Coursework", parsed.coursework],
+    ["Publications", parsed.publications],
+    ["Languages", parsed.languages],
+  ];
+  return (
+    <div className="mt-4 grid gap-4 md:grid-cols-2">
+      {c && (c.name || links.length > 0) && (
+        <Section title="Contact">
+          <p className="mt-1 text-sm">{c.name ?? "Name not detected"}</p>
+          {links.length > 0 && <p className="mt-0.5 break-all text-sm text-muted">{links.join(" · ")}</p>}
+        </Section>
+      )}
+      {parsed.summary && (
+        <Section title="Summary">
+          <p className="mt-1 text-sm text-muted">{parsed.summary}</p>
+        </Section>
+      )}
+      <Section title="Skills">
+        {parsed.skills.length ? (
+          <div className="mt-1 flex flex-wrap gap-1.5">{parsed.skills.map((s) => <Badge key={s} tone="primary">{s}</Badge>)}</div>
+        ) : (
+          <p className="mt-1 text-sm text-muted">Not detected</p>
+        )}
+      </Section>
+      <Section title="Projects">
+        {parsed.projects.length ? (
+          <ul className="mt-1 space-y-2 text-sm">
+            {parsed.projects.map((p, i) => (
+              <li key={i}>
+                <p className="font-medium">
+                  {p.name}
+                  {p.dates && <span className="ml-1.5 text-xs font-normal text-muted">{p.dates}</span>}
+                </p>
+                {p.tech && p.tech.length > 0 && <p className="text-xs text-muted">{p.tech.join(", ")}</p>}
+                {p.details.length > 0 && (
+                  <ul className="mt-0.5 list-disc space-y-0.5 pl-5 text-muted">{p.details.map((d, j) => <li key={j}>{d}</li>)}</ul>
+                )}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="mt-1 text-sm text-muted">Not detected</p>
+        )}
+      </Section>
+      <Section title="Education" items={parsed.education} />
+      <Section title="Experience" items={parsed.experience} />
+      <Section title="Internships" items={parsed.internships} />
+      <Section title="Certifications" items={parsed.certifications} />
+      {optional.map(([title, items]) => (items && items.length ? <Section key={title} title={title} items={items} /> : null))}
+      <p className="text-xs text-muted md:col-span-2">Detection method: {parsed.method}</p>
+    </div>
   );
 }
 
